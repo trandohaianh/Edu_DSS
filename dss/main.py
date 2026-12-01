@@ -28,6 +28,7 @@ from dss.config import (
     setup_page,
 )
 from dss.core import bootstrap_service
+from dss.core.compute_limits import TrainingBusyError, training_slot
 from dss.core.data_helpers import generate_data, generate_lms_data, load_data
 from dss.core.init_app import clear_all_session_state_for_new_data, init_trainers_and_warehouse
 from dss.core.logging_config import get_logger
@@ -683,17 +684,27 @@ if True:  # khối nội dung trang (giữ thụt lề cũ để diff gọn)
                                 elif "Kết hợp" in training_strategy:
                                     btn_train = "Tiến hành: Huấn luyện & kết hợp (Ensemble)"
 
-                                if st.button(btn_train, key="ml_hub_train_btn", type="primary", width="stretch"):
-                                    with st.spinner(
-                                        "Đang huấn luyện và đánh giá mô hình... "
-                                        "Thời gian có thể lâu hơn khi chọn nhiều mô hình."
-                                    ):
-                                        _clear_prediction_training_state("hub")
-                                        _run_ml_hub_training(df_train, train_config, clf, reg, wh)
-                                    # Tab "Kết quả đánh giá mô hình" được render TRƯỚC tab này trong
-                                    # cùng lượt chạy — rerun để nó hiển thị ngay kết quả vừa train.
-                                    st.session_state.hub_train_flash = True
-                                    st.rerun()
+                                # guarded_button: nút bị vô hiệu trong lúc đang train (chống bấm đúp).
+                                if ui_kit.guarded_button(
+                                    btn_train, key="ml_hub_train_btn", type="primary", width="stretch"
+                                ):
+                                    try:
+                                        with st.spinner(
+                                            "Đang huấn luyện và đánh giá mô hình... "
+                                            "Thời gian có thể lâu hơn khi chọn nhiều mô hình."
+                                        ):
+                                            # Giành chỗ huấn luyện TRƯỚC khi xoá kết quả cũ: hệ thống bận thì
+                                            # người dùng vẫn giữ kết quả lượt trước.
+                                            with training_slot():
+                                                _clear_prediction_training_state("hub")
+                                                _run_ml_hub_training(df_train, train_config, clf, reg, wh)
+                                    except TrainingBusyError as busy:
+                                        st.warning(f"⏳ {busy}")
+                                    else:
+                                        # Tab "Kết quả đánh giá mô hình" được render TRƯỚC tab này trong
+                                        # cùng lượt chạy — rerun để nó hiển thị ngay kết quả vừa train.
+                                        st.session_state.hub_train_flash = True
+                                        st.rerun()
                                 if st.session_state.pop("hub_train_flash", False):
                                     st.success(
                                         "✅ Huấn luyện xong. Xem chỉ số ở tab **Kết quả đánh giá mô hình**; "

@@ -13,6 +13,11 @@ enableStaticServing = true
 # đầu 7.9s -> 0.5s khi tắt). Khi lập trình: streamlit run run_dss.py
 # --server.fileWatcherType auto --server.runOnSave true
 fileWatcherType = "none"
+# Dung lượng tối đa mỗi tệp tải lên (MB). Mặc định của Streamlit là 200 MB và tệp được đọc
+# TRỌN vào RAM trước khi app kịp kiểm tra -> đặt khớp EDUDSS_MAX_UPLOAD_MB (mặc định 10,
+# dss/security/upload_security.py). Nâng giới hạn thì đặt cả hai, VD biến môi trường
+# STREAMLIT_SERVER_MAX_UPLOAD_SIZE=20 và EDUDSS_MAX_UPLOAD_MB=20.
+maxUploadSize = 10
 
 [theme]
 base = "light"

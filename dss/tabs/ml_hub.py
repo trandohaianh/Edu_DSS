@@ -268,7 +268,7 @@ def render_training_config_ui(df, classification_trainer, regression_trainer, ke
 - `CV / n_splits / K-fold`: số phần dùng để chia dữ liệu và kiểm định chéo. K càng lớn thì đánh giá thường ổn định hơn nhưng chạy lâu hơn.
 - `n_estimators`: số cây trong Random Forest / XGBoost / LightGBM. Nhiều cây hơn thường ổn định hơn nhưng tốn thời gian hơn.
 - `n_neighbors`: số hàng xóm dùng trong KNN/SMOTE/ADASYN.
-- `n_jobs=-1`: tận dụng toàn bộ lõi CPU để train nhanh hơn.
+- `n_jobs`: số lõi CPU mỗi lần train được dùng — giới hạn chung cho cả máy chủ (quản trị đặt `EDUDSS_N_JOBS`, mặc định 2) để một lượt train không làm chậm người dùng khác.
 - `test_size`: tỷ lệ dữ liệu giữ lại để kiểm tra mô hình.
 - `regularization`: cơ chế "phạt" mô hình quá phức tạp để giảm overfitting.
 - `C` (Logistic Regression): nghịch đảo độ phạt regularization (`C` nhỏ -> phạt mạnh, `C` lớn -> phạt yếu).
@@ -451,7 +451,7 @@ def render_training_config_ui(df, classification_trainer, regression_trainer, ke
                 st.caption(
                     "📝 Giải thích các ký hiệu hay gặp lúc train: "
                     "`n_splits/cv` = số phần kiểm định chéo, `n_estimators` = số cây, "
-                    "`n_neighbors` = số hàng xóm, `n_jobs=-1` = dùng toàn bộ CPU."
+                    "`n_neighbors` = số hàng xóm, `n_jobs` = số lõi CPU được dùng (giới hạn chung, `EDUDSS_N_JOBS`)."
                 )
 
                 # 3. Balancing (Classification Only)

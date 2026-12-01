@@ -37,6 +37,7 @@ from dss.config import (
     xgb,
 )
 from dss.core import tuning
+from dss.core.compute_limits import get_n_jobs
 from dss.core.target_utils import (
     COLUMN_ALIASES,
     HEURISTIC_OVERFIT_DIFF_MILD,
@@ -81,11 +82,11 @@ class ClassificationTrainer:
         }
         if XGBOOST_AVAILABLE:
             self.models['XGBoost Classifier'] = xgb.XGBClassifier(
-                random_state=42, use_label_encoder=False, eval_metric='mlogloss'
+                random_state=42, use_label_encoder=False, eval_metric='mlogloss', n_jobs=get_n_jobs()
             )
         if LIGHTGBM_AVAILABLE:
             self.models['LightGBM Classifier'] = lgb.LGBMClassifier(
-                random_state=42, verbosity=-1
+                random_state=42, verbosity=-1, n_jobs=get_n_jobs()
             )  # Thêm verbosity để tắt log
 
     # Không dùng @st.cache_data: hàm gọi widget Streamlit (st.write, nút lưu/xuất, …).
@@ -403,7 +404,7 @@ class ClassificationTrainer:
                             'Logistic Regression (Softmax)',
                         ]
                     ):
-                        rf_estimator = RandomForestClassifier(n_estimators=50, random_state=42, n_jobs=-1)
+                        rf_estimator = RandomForestClassifier(n_estimators=50, random_state=42, n_jobs=get_n_jobs())
                         fs_step = RFE(estimator=rf_estimator, n_features_to_select=min(k_features, len(X.columns)))
                         steps.append(('feature_selection', fs_step))
                         _logger.info("Đang áp dụng RFE (với RF) để chọn %d đặc trưng tốt nhất...", k_features)
@@ -759,7 +760,9 @@ class ClassificationTrainer:
                             )
                         )
                     elif fs_method == "rfe":
-                        _ens_rf_estimator = RandomForestClassifier(n_estimators=50, random_state=42, n_jobs=-1)
+                        _ens_rf_estimator = RandomForestClassifier(
+                            n_estimators=50, random_state=42, n_jobs=get_n_jobs()
+                        )
                         _ens_steps.append(
                             (
                                 'feature_selection',

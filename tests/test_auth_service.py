@@ -262,3 +262,68 @@ def test_unknown_username_costs_one_password_hash(isolated_users_file, monkeypat
 def test_autoprovisioned_first_password_is_case_insensitive_on_later_logins(isolated_users_file):
     assert auth_service.authenticate("SV123", "SV123123") is not None  # lần đầu gõ hoa
     assert auth_service.authenticate("sv123", "sv123123") is not None  # sau đó gõ thường
+
+
+# ------------------------------------------------------- audit 2026-12: users.json đồng thời
+def test_unlocked_reader_seeding_cannot_overwrite_a_concurrent_locked_write(isolated_users_file, monkeypatch):
+    """users.json chưa có: một lời gọi CHỈ ĐỌC (vd. tìm theo email) tự tạo tài khoản mặc định rồi ghi tệp.
+    Trước đây việc ghi đó không khoá -> ghi đè tài khoản Admin vừa tạo ở luồng khác (mất bản ghi)."""
+    import threading
+
+    reader_seeding = threading.Event()
+    writer_done = threading.Event()
+    real_hash = auth_service._hash_password
+    blocked_once = []
+
+    def _slow_hash(*args, **kwargs):
+        if threading.current_thread().name == "reader" and not blocked_once:
+            blocked_once.append(1)
+            reader_seeding.set()
+            writer_done.wait(1.5)  # chờ luồng ghi (code cũ: chen vào được; code mới: bị khoá chặn lại)
+        return real_hash(*args, **kwargs)
+
+    monkeypatch.setattr(auth_service, "_hash_password", _slow_hash)
+
+    def _writer():
+        with auth_service._local_accounts_lock:
+            users = auth_service._load_users()
+            users["giaovu1"] = {"username": "giaovu1", "role": "Admin", "hash": "x", "salt": "y"}
+            auth_service._save_users(users)
+        writer_done.set()
+
+    reader = threading.Thread(target=auth_service.find_user_by_email, args=("ai@example.com",), name="reader")
+    reader.start()
+    assert reader_seeding.wait(5)
+    writer = threading.Thread(target=_writer, name="writer")
+    writer.start()
+    reader.join(10)
+    writer.join(10)
+
+    import json
+
+    saved = json.loads(isolated_users_file.read_text(encoding="utf-8"))
+    assert {"admin", "giangvien", "giaovu1"} <= set(saved)
+
+
+def test_parallel_account_creation_keeps_every_record(isolated_users_file, as_role):
+    import threading
+
+    as_role("Admin", username="admin")
+    auth_service._seed_default_accounts_if_missing()
+    errors: list = []
+
+    def _create(prefix: str):
+        try:
+            for i in range(3):
+                auth_service.admin_create_account(f"{prefix}{i}", "mat-khau-du-dai", "Giảng viên / CVHT")
+        except Exception as exc:  # pragma: no cover - báo lỗi rõ ràng
+            errors.append(exc)
+
+    threads = [threading.Thread(target=_create, args=(f"gv{t}x",)) for t in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert errors == []
+    users = auth_service._load_users()
+    assert {f"gv{t}x{i}" for t in range(4) for i in range(3)} <= set(users)

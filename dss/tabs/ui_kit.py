@@ -351,6 +351,29 @@ def source_citation_badge(source_name: str, section: str = None, page: str = Non
     return f"<span class='dss-citation'>{_html.escape(str(source_name))}{_html.escape(detail_str)}</span>"
 
 
+def _mark_busy(flag_key: str) -> None:
+    st.session_state[flag_key] = True
+
+
+def guarded_button(label, *, key: str, disabled: bool = False, **kwargs) -> bool:
+    """`st.button` cho tác vụ chạy lâu (huấn luyện, gọi AI): chống bấm đúp.
+
+    Cú bấm chạy callback TRƯỚC thân script -> trong chính lượt chạy xử lý cú bấm, nút được vẽ ở trạng thái vô
+    hiệu, nên trong lúc tác vụ đang chạy người dùng không bấm thêm được (bấm thêm sẽ chạy lại tác vụ lần nữa
+    ngay sau khi lượt hiện tại xong). Cờ được xoá ngay khi đọc: lượt chạy kế tiếp vẽ lại nút bình thường, không
+    bao giờ kẹt ở trạng thái vô hiệu kể cả khi tác vụ lỗi. Trả về giống `st.button`."""
+    flag_key = f"_busy_btn_{key}"
+    busy = bool(st.session_state.pop(flag_key, False))
+    return st.button(
+        label,
+        key=key,
+        disabled=busy or disabled,
+        on_click=_mark_busy,
+        args=(flag_key,),
+        **kwargs,
+    )
+
+
 def markdown_keep_br_only(text: str) -> str:
     """Markdown an toàn để render với ``unsafe_allow_html=True``: thoát MỌI thẻ HTML (``&`` và ``<``)
     rồi chỉ khôi phục thẻ xuống dòng ``<br>`` (bảng markdown cần nó để xuống dòng trong ô).

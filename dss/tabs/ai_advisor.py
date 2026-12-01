@@ -1517,7 +1517,8 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
     _provider_actually_ready = available_map.get(llm_type, False) and not (
         selected_provider in ["gemini", "groq", "openai"] and not resolved_api_key
     )
-    _run_clicked = st.button(_run_llm_btn_label, type="primary", key="run_llm")
+    # guarded_button: nút bị vô hiệu trong lúc đang gọi AI — bấm đúp không gọi nhà cung cấp lần hai.
+    _run_clicked = ui_kit.guarded_button(_run_llm_btn_label, type="primary", key="run_llm")
 
     if _run_clicked:
         if _provider_actually_ready:

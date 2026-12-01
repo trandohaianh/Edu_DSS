@@ -28,6 +28,7 @@ from dss.config import (
     xgb,
 )
 from dss.core import tuning
+from dss.core.compute_limits import get_n_jobs
 from dss.core.feature_utils import FS_AVAILABLE, feature_selector
 from dss.core.target_utils import (
     COLUMN_ALIASES,
@@ -65,9 +66,11 @@ class RegressionTrainer:
             'Random Forest Regressor': RandomForestRegressor(n_estimators=80, random_state=42),
         }
         if XGBOOST_AVAILABLE:
-            self.models['XGBoost Regressor'] = xgb.XGBRegressor(random_state=42, objective='reg:squarederror')
+            self.models['XGBoost Regressor'] = xgb.XGBRegressor(
+                random_state=42, objective='reg:squarederror', n_jobs=get_n_jobs()
+            )
         if LIGHTGBM_AVAILABLE:
-            self.models['LightGBM Regressor'] = lgb.LGBMRegressor(random_state=42, verbosity=-1)
+            self.models['LightGBM Regressor'] = lgb.LGBMRegressor(random_state=42, verbosity=-1, n_jobs=get_n_jobs())
 
         # Định nghĩa grid search parameters cho từng mô hình — ĐÂY LÀ NGUỒN DUY
         # Lưới tham số gọn để giảm thời gian tìm kiếm; số lượt kiểm định chéo
