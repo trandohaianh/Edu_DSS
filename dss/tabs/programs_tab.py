@@ -27,7 +27,7 @@ _REPORT_STATUS = {
 
 
 def _provision(actor):
-    st.subheader("Thiết lập chương trình")
+    st.subheader("Cấu hình chương trình")
     st.caption(
         "Quản trị nền tảng tạo chương trình và giao quyền. Quyền cấp phát và xem báo cáo được giao riêng cho từng chương trình."
     )

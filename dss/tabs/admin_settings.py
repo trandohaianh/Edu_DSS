@@ -192,7 +192,7 @@ def _admin_account_forms(all_users: dict) -> None:
     kiểm toán), chạy được với cả kho tài khoản PostgreSQL lẫn kho cục bộ."""
     col_new, col_edit = st.columns(2, gap="medium")
     with col_new, st.container(border=True):
-        ui_kit.card_title("Tạo tài khoản")
+        ui_kit.card_title("Tài khoản mới")
         with st.form("admin_create_account", clear_on_submit=True, border=False):
             username = st.text_input("Tên đăng nhập", placeholder="vd. nguyenvana")
             role = st.selectbox("Vai trò", auth_service.ASSIGNABLE_ROLES, index=1)
@@ -216,7 +216,7 @@ def _admin_account_forms(all_users: dict) -> None:
                     st.error("Không tạo được tài khoản (lỗi kho dữ liệu). Không có gì bị thay đổi.")
 
     with col_edit, st.container(border=True):
-        ui_kit.card_title("Sửa tài khoản")
+        ui_kit.card_title("Hồ sơ tài khoản")
         names = sorted(all_users)
         if not names:
             st.caption("Chưa có tài khoản để sửa.")
@@ -334,7 +334,7 @@ def admin_integration_tab():
 
     with col_actions:
         with st.container(border=True):
-            ui_kit.card_title("Đồng bộ dữ liệu mẫu")
+            ui_kit.card_title("Dữ liệu mẫu")
             if is_production_environment():
                 ui_kit.render_status("unavailable", "Đã tắt trong môi trường vận hành")
                 st.caption("Nạp dữ liệu LMS mô phỏng bị vô hiệu hoá khi hệ thống chạy với dữ liệu thật.")

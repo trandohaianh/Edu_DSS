@@ -81,7 +81,7 @@ def test_student_primary_journey_and_nav_scope(login, wait_ready):
     page = login("sv911", "sv911123")
     txt = page.inner_text("body")
     assert "Xin chào, SV911" in txt
-    assert "Việc nên làm tiếp theo" in txt
+    assert "Việc tiếp theo" in txt
     nav = _nav_text(page)
     for label in _ADMIN_ONLY_LABELS + ("Dashboard", "Kho dữ liệu", "Khám phá dữ liệu"):
         assert label not in nav, f"Sinh viên thấy mục điều hướng {label!r}"

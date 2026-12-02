@@ -315,7 +315,7 @@ def _render_teacher_provider_picker(llm_integration, available_map):
     SẴN SÀNG (đã có key qua secrets/env, hoặc chạy local), KHÔNG có ô nhập API
     key nào (không xem/sửa được secrets). Ưu tiên mặc định hệ thống do Admin đặt
     (`admin_ai_config`) nếu provider đó vẫn sẵn sàng."""
-    st.markdown("#### Chọn nguồn AI")
+    st.markdown("#### Nguồn AI")
     ready = _list_ready_cloud_providers(llm_integration, available_map)
     label_map = {
         "huggingface": "Hugging Face (Local/Cloud)",
@@ -939,7 +939,7 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
         use_embedding = _cfg["use_embedding"]
         use_warehouse_data = _cfg["use_warehouse_data"]
     elif role == "Giảng viên / CVHT":
-        with st.expander("Chọn nguồn AI", expanded=False):
+        with st.expander("Nguồn AI", expanded=False):
             _cfg = _render_teacher_provider_picker(llm_integration, available_map)
         llm_type = _cfg["llm_type"]
         selected_provider = _cfg["selected_provider"]

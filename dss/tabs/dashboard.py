@@ -634,7 +634,7 @@ def main_dashboard_tab(df, wh=None):
     # phần Tổng quan (KPI/rủi ro/cụm) theo mockup luôn là nội dung chính hiện
     # ra đầu tiên.
     # ========================================================================
-    ui_kit.subsection_header("Phân tích chi tiết điểm số & xếp loại", icon="🔍")
+    ui_kit.subsection_header("Điểm số & xếp loại", icon="🔍")
     tab_scores, tab_grades, tab_more = st.tabs(["📊 Phân tích Điểm số", "🏆 Phân tích Xếp loại", "📈 Thêm thông tin"])
 
     # ========================================================================
@@ -801,7 +801,7 @@ def main_dashboard_tab(df, wh=None):
     # TAB 3: THÊM THÔNG TIN & GỢI Ý
     # ========================================================================
     with tab_more:
-        st.markdown("### Thêm Thông tin & Gợi ý Tiếp theo")
+        st.markdown("### Thông tin & gợi ý tiếp theo")
 
         # Phần A: Feature khác (tùy chọn)
         st.markdown("#### Phân tích Features Khác")

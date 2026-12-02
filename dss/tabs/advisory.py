@@ -414,7 +414,7 @@ def _render_matching_section(profile: StudentCareerProfile, ranked) -> None:
 
     col_t5_head, col_t5_dl = st.columns([3, 2], vertical_alignment="center")
     with col_t5_head:
-        st.markdown("#### Top 5 nghề nghiệp phù hợp nhất với bạn:")
+        st.markdown("#### 5 nghề phù hợp nhất")
     with col_t5_dl:
         if ranked:
             top_fit, top_readiness = ranked[0]
@@ -827,7 +827,7 @@ def _render_roadmap_section(
 # TAB 6 — GIẢ LẬP WHAT-IF & PHẢN HỒI (DECISION SUPPORT SYSTEM)
 # ============================================================================
 def _render_whatif_section(profile: StudentCareerProfile, ranked) -> None:
-    st.markdown("### 🧪 Giả lập tình huống & Hỗ trợ Ra Quyết định")
+    st.markdown("### 🧪 Tình huống giả lập")
     st.caption(
         "Thử nghiệm các kịch bản thay đổi điều kiện hoặc nâng kỹ năng để xem biến thiên của Career Fit và Readiness:"
     )

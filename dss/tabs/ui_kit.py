@@ -206,8 +206,43 @@ def kpi_row(items):
         _kpi_columns(items)
 
 
+# Icon cho ô KPI theo nghĩa của nhãn (khớp từ khoá, không phân biệt hoa thường); không khớp thì dùng biểu đồ.
+_KPI_ICON_RULES = (
+    (("nguy cơ", "rủi ro", "cảnh báo", "trượt", "cần chú ý", "lỗi"), "alert"),
+    (("sinh viên", "học viên", "tài khoản", "người dùng", "giảng viên", "thành viên"), "users"),
+    (("học phần", "môn", "khoá học", "khóa học", "tài liệu", "lớp"), "book"),
+    (("mô hình", "phiên bản", "cụm"), "layers"),
+    (("dữ liệu", "bản ghi", "dòng", "bảng", "kho"), "database"),
+    (("thời gian", "ngày", "tuần", "giờ", "gần đây"), "clock"),
+    (("mục tiêu", "kế hoạch"), "target"),
+    (("tư vấn", "câu hỏi", "hội thoại", "ai"), "chat"),
+    (("xếp loại", "giỏi", "xuất sắc", "đạt"), "award"),
+)
+# Ô thường xoay vòng 3 màu trang trí; ô trạng thái giữ màu ý nghĩa (xanh lá = ổn, vàng = chú ý, đỏ = nguy cơ).
+_KPI_NEUTRAL_TONES = ("brand", "sun", "info")
+_KPI_KIND_TONE = {"success": "success", "warning": "warning", "danger": "danger"}
+
+
+def _kpi_icon_key(label) -> str:
+    text = strip_decoration(label).lower()
+    for words, key in _KPI_ICON_RULES:
+        if any(w in text for w in words):
+            return key
+    return "chart"
+
+
+def kpi_icon_html(label, tone: str) -> str:
+    key = _kpi_icon_key(label)
+    return (
+        f"<div class='dss-kpi-icon dss-kpi-tone-{tone}' data-icon='{key}' aria-hidden='true'>"
+        f"<svg viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='2' "
+        f"stroke-linecap='round' stroke-linejoin='round'>{_ICON_SVG[key]}</svg></div>"
+    )
+
+
 def _kpi_columns(items):
     cols = st.columns(len(items))
+    neutral = 0
     for col, item in zip(cols, items):
         label, value = item[0], item[1]
         help_text = item[2] if len(item) > 2 else None
@@ -216,9 +251,14 @@ def _kpi_columns(items):
         # chỉ xuất hiện khi thật sự có số liệu để đánh giá.
         if str(value).strip() in ("", "—", "-", "None", "nan"):
             kind = None
+        tone = _KPI_KIND_TONE.get(kind)
+        if tone is None:
+            tone = _KPI_NEUTRAL_TONES[neutral % len(_KPI_NEUTRAL_TONES)]
+            neutral += 1
         with col:
             marker_class = _KPI_KIND_MARKER_CLASS.get(kind, "dss-kpi-marker-default")
             st.markdown(f"<div class='dss-marker {marker_class}'></div>", unsafe_allow_html=True)
+            st.markdown(kpi_icon_html(label, tone), unsafe_allow_html=True)
             st.metric(strip_decoration(label), value, help=help_text)
 
 
@@ -281,12 +321,26 @@ def data_strip(label, text, kind="info"):
     )
 
 
+# Hình minh hoạ nhỏ cho trạng thái trống (bảng ghi + dấu tích + lấp lánh); màu lấy từ token CSS qua class.
+_EMPTY_ART = (
+    "<svg class='dss-empty-art' viewBox='0 0 72 60' width='72' height='60' aria-hidden='true'>"
+    "<rect class='dss-empty-art-paper' x='14' y='8' width='38' height='46' rx='7' stroke-width='2'/>"
+    "<rect class='dss-empty-art-clip' x='26' y='4' width='14' height='8' rx='3'/>"
+    "<path class='dss-empty-art-line' d='M22 24h18M22 32h22M22 40h12' stroke-width='3' stroke-linecap='round'/>"
+    "<circle class='dss-empty-art-badge' cx='50' cy='44' r='10'/>"
+    "<path class='dss-empty-art-tick' d='m45.5 44 3 3 6-6' fill='none' stroke-width='2.4' "
+    "stroke-linecap='round' stroke-linejoin='round'/>"
+    "<path class='dss-empty-art-spark' d='M62 12v6M59 15h6M8 34v4M6 36h4' stroke-width='2' stroke-linecap='round'/>"
+    "</svg>"
+)
+
+
 def empty_state(message, icon=None, hint=None):
-    """Trạng thái rỗng trung thực — dùng khi thật sự chưa có dữ liệu.
+    """Trạng thái rỗng trung thực — dùng khi thật sự chưa có dữ liệu, kèm hình minh hoạ nhỏ.
     `icon` giữ trong chữ ký để tương thích ngược — không render."""
     hint_html = f"<div class='dss-empty-hint'>{hint}</div>" if hint else ""
     st.markdown(
-        f"<div class='dss-empty' role='status'><div class='dss-empty-title'>{strip_decoration(message)}</div>"
+        f"<div class='dss-empty' role='status'>{_EMPTY_ART}<div class='dss-empty-title'>{strip_decoration(message)}</div>"
         f"{hint_html}</div>",
         unsafe_allow_html=True,
     )

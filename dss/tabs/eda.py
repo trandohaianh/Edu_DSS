@@ -389,7 +389,7 @@ def data_exploration_tab(df, wh=None):
 
                 # Xuất báo cáo xử lý dữ liệu theo đúng số liệu vừa chạy
                 st.markdown("---")
-                st.markdown("#### Xuất báo cáo xử lý")
+                st.markdown("#### Báo cáo xử lý")
                 report_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 overview_before = {
                     "Số dòng": len(df),
@@ -463,7 +463,7 @@ def data_exploration_tab(df, wh=None):
 
     st_step_header("Bước 3: So sánh trước & sau")
     if 'cleaned_df' in st.session_state and st.session_state.cleaned_df is not None:
-        # st.markdown("### Bước 3: So sánh Trước & Sau")
+        # st.markdown("### Bước 3: Trước & sau")
         df_clean = st.session_state.cleaned_df
 
         # Tính toán thống kê nhất quán để dùng chung cho bảng/metric/biểu đồ
@@ -570,7 +570,7 @@ def data_exploration_tab(df, wh=None):
         # ĐỒ THỊ SO SÁNH TRƯỚC/SAU
         # ========================================================================
         st.markdown("---")
-        st.markdown("#### Đồ thị So sánh Trước & Sau Xử lý:")
+        st.markdown("#### Đồ thị trước & sau xử lý")
 
         # Tạo dữ liệu cho đồ thị
         comparison_chart_data = {
@@ -1199,7 +1199,7 @@ def data_exploration_tab(df, wh=None):
         )
 
         if feature_creation_type == "Từ các cột hiện có (Tính toán)":
-            st.markdown("#### Tính Toán Features Mới")
+            st.markdown("#### Features mới tính tự động")
 
             numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
 
@@ -1315,7 +1315,7 @@ def data_exploration_tab(df, wh=None):
                             ui_kit.report_error("❌ Lỗi khi tạo feature", e)
 
         else:  # Nhập giá trị thủ công
-            st.markdown("#### Nhập Features Mới Thủ Công")
+            st.markdown("#### Features mới nhập tay")
             st.markdown(
                 "<div class='dss-notice dss-notice--warning'>"
                 "<div class='dss-notice-title'>Thêm feature từ bên ngoài</div>"
@@ -1397,14 +1397,14 @@ def data_exploration_tab(df, wh=None):
 
         # Hiển thị các features đã tạo
         st.markdown("---")
-        st.markdown("### 5. Kiểm tra Dữ liệu Đã xử lý")
+        st.markdown("### 5. Dữ liệu đã xử lý")
         st.dataframe(df.head(10))
         st.info(f"Kích thước hiện tại: {df.shape[0]} dòng, {df.shape[1]} cột")
 
         # [NEW] Nút lưu vào kho
         if wh:
             st.markdown("---")
-            st.markdown("#### Lưu Dữ liệu Đã xử lý vào Kho")
+            st.markdown("#### Kho dữ liệu đã xử lý")
             render_save_export_buttons(df, "explored_data", wh, "explore_tab", data_type="processed")
 
         st.markdown("#### Danh Sách Features Hiện Có")

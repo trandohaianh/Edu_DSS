@@ -205,7 +205,7 @@ def render_lecturer_home(wh, df=None):
                     st.rerun()
 
     st.markdown("<div class='dss-spacer-16'></div>", unsafe_allow_html=True)
-    ui_kit.subsection_header("Truy cập nhanh")
+    ui_kit.subsection_header("Lối tắt")
     _render_quick_actions()
 
 
@@ -467,7 +467,7 @@ def _render_student_home_dashboard(wh, current_student_id, df=None, llm_integrat
     # --- 3. Tôi nên làm gì tiếp theo? ---
     with col_right:
         with st.container(border=True, key="student_home_card_ai"):
-            ui_kit.card_title("Việc nên làm tiếp theo")
+            ui_kit.card_title("Việc tiếp theo")
             _actions = _next_actions_for_student(student_row, negatives, df)
             if _actions:
                 st.markdown(
