@@ -41,8 +41,21 @@ def test_postgres_still_refuses_empty_passwords_at_start():
 def test_docker_compose_config_succeeds_without_env_file(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DB_")}
     result = subprocess.run(
-        ["docker", "compose", "-f", str(COMPOSE), "--project-directory", str(APP),
-         "--env-file", os.devnull, "config", "--quiet"],
-        capture_output=True, text=True, env=env, timeout=60,
+        [
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE),
+            "--project-directory",
+            str(APP),
+            "--env-file",
+            os.devnull,
+            "config",
+            "--quiet",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
     )
     assert result.returncode == 0, result.stderr

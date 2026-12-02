@@ -424,9 +424,7 @@ class DataWarehouse:
                 performed_by=consultation_data.get("performed_by") or _current_actor().get("username"),
                 performed_by_role=consultation_data.get("performed_by_role") or _current_actor().get("role"),
                 details=self._sanitize_for_json(
-                    consultation_repository.details_from_local(
-                        {**consultation_data, "top_documents": top_documents}
-                    )
+                    consultation_repository.details_from_local({**consultation_data, "top_documents": top_documents})
                 ),
             )
         else:

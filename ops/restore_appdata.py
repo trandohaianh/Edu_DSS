@@ -90,7 +90,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("files_dir", type=Path)
     parser.add_argument("--replace", action="store_true")
-    parser.add_argument("--data-root", type=Path, default=Path(os.environ.get("EDUDSS_DATA_ROOT", "/app/data_warehouse")))
+    parser.add_argument(
+        "--data-root", type=Path, default=Path(os.environ.get("EDUDSS_DATA_ROOT", "/app/data_warehouse"))
+    )
     args = parser.parse_args(argv)
     try:
         print(json.dumps(restore(args.files_dir, args.data_root, args.replace), ensure_ascii=False))
