@@ -476,8 +476,9 @@ def setup_page() -> None:
 # Toàn bộ màu nằm trong dss/styles/main.css dưới dạng token CSS. Python chỉ phát
 # 1 marker (`.dss-theme-<mode>`) để main.css chọn bộ token tương ứng qua
 # `:root:has(...)` — không còn khối CSS tối song song trong Python.
+# "system" (mặc định, chưa chọn lần nào) = theo hệ điều hành. Người dùng chọn bằng công tắc Sáng/Tối ở
+# thanh trên cùng (dss/tabs/top_bar.py); bấm lần đầu thì lưu "light"/"dark".
 THEME_MODES = ("light", "dark", "system")
-THEME_LABELS = {"light": "Sáng", "dark": "Tối", "system": "Hệ thống"}
 DEFAULT_THEME = "system"
 
 # Plotly vẽ bằng SVG với màu cụ thể (không đọc được biến CSS) — đây là nơi DUY

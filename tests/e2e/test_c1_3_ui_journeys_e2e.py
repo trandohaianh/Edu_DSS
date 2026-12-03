@@ -13,7 +13,7 @@ import socket
 import pytest
 
 _NAV = ".st-key-dss_main_nav_rail"
-_FOOTER = ".st-key-dss_sidebar_footer"
+_TOPBAR = ".st-key-dss_topbar"  # tài khoản + công tắc sáng/tối + đăng xuất (góc trên phải)
 _ADMIN_ONLY_LABELS = ("Người dùng", "Cấu hình AI", "Tích hợp LMS/CMS", "Báo cáo & giám sát", "Cài đặt", "Mô hình ML")
 
 
@@ -53,16 +53,24 @@ def test_login_page_shows_provisioning_help_and_no_demo_or_dev_chrome(browser, b
 
 def test_logout_returns_to_login_screen(login, wait_ready):
     page = login("giangvien", "gv123")
-    page.locator(_FOOTER).get_by_role("button", name="Đăng xuất").click()
+    assert page.locator("[data-testid='stSidebar']").get_by_role("button", name="Đăng xuất").count() == 0
+    page.locator(_TOPBAR).get_by_role("button", name="Đăng xuất").click()
     page.locator("input[aria-label='Mật khẩu']").wait_for(timeout=30000)
     assert page.locator(_NAV).count() == 0
 
 
 # ---------------------------------------------------------------- theme
+def _theme_switch(page):
+    """Công tắc trượt sáng/tối ở thanh trên cùng. Chưa chọn lần nào thì có 2 công tắc (theo HĐH),
+    CSS chỉ hiện 1 — trình đọc màn hình cũng chỉ thấy đúng 1 ô "Chế độ tối"."""
+    bar = page.locator(_TOPBAR)
+    assert bar.get_by_role("checkbox", name="Chế độ tối").count() == 1
+    return bar.locator("label[data-baseweb='checkbox']:visible").first
+
+
 def test_theme_switch_changes_real_colours_both_ways(login, wait_ready):
     page = login("giangvien", "gv123")
-    footer = page.locator(_FOOTER)
-    footer.get_by_role("button", name="Tối", exact=True).click()
+    _theme_switch(page).click()
     page.locator(".dss-marker.dss-theme-dark").wait_for(state="attached", timeout=20000)
     page.wait_for_timeout(800)
     assert _app_bg(page) == "rgb(15, 23, 42)"
@@ -70,7 +78,8 @@ def test_theme_switch_changes_real_colours_both_ways(login, wait_ready):
         "() => getComputedStyle(document.querySelector('[data-testid=\"stTextInput\"] [data-baseweb=\"input\"]')).backgroundColor"
     )
     assert input_bg != "rgb(255, 255, 255)", "Ô nhập liệu vẫn nền trắng ở chế độ tối"
-    footer.get_by_role("button", name="Sáng", exact=True).click()
+    assert page.locator(_TOPBAR).get_by_role("checkbox", name="Chế độ tối").is_checked()
+    _theme_switch(page).click()
     page.locator(".dss-marker.dss-theme-light").wait_for(state="attached", timeout=20000)
     page.wait_for_timeout(800)
     assert _app_bg(page) == "rgb(248, 251, 255)"  # --bg-primary #F8FBFF (main.css, light)
