@@ -1929,22 +1929,64 @@ div.st-key-dss_theme_box {
         max-width: min(var(--sidebar-width), 85vw) !important;
         box-shadow: 0 0 24px rgba(15, 23, 42, 0.25);
     }
-    /* Nút mở menu: Streamlit đặt trong header cao 0px nên bị lệch lên trên mép.
-       Ghim cố định ở góc trên trái, đủ lớn để chạm (40px). */
+    /* Nút mở menu: Streamlit đặt trong header cao 0px nên bị lệch lên trên mép → ghim cố định ở góc
+       trên trái, CÙNG HÀNG với khối tài khoản (top 6px, cao 48px như viên tài khoản §14).
+       Nút gốc chỉ là icon "»" không chữ và aria-label rỗng (trình đọc màn hình đọc thành
+       "keyboard_double_arrow_right") → thay bằng viên bo tròn "☰ Menu": chữ sinh bằng ::after nên
+       cũng là tên của nút cho trình đọc màn hình. Với giảng viên/quản trị đây là cách DUY NHẤT để
+       chuyển trang trên điện thoại (sinh viên có thêm hàng 4 nút). */
     [data-testid="stExpandSidebarButton"],
     [data-testid="stSidebarCollapsedControl"] {
         position: fixed !important;
-        top: 8px !important;
+        top: 6px !important;
         left: 8px !important;
         z-index: 999 !important;
     }
     [data-testid="stExpandSidebarButton"],
     [data-testid="stSidebarCollapsedControl"] button {
-        width: 40px !important;
-        height: 40px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px;
+        width: auto !important;
+        height: 48px !important;
+        padding: 0 18px 0 14px !important;
+        color: var(--text-primary) !important;
+        font-size: 15px !important;
+        font-weight: 600 !important;
         background: var(--surface) !important;
         border: 1px solid var(--border) !important;
-        border-radius: var(--radius-md) !important;
+        border-radius: 999px !important;
+        box-shadow: var(--shadow-sm) !important;
+    }
+    [data-testid="stExpandSidebarButton"] > span,
+    [data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"],
+    [data-testid="stSidebarCollapsedControl"] button > span {
+        display: none !important;
+    }
+    [data-testid="stExpandSidebarButton"]::before,
+    [data-testid="stSidebarCollapsedControl"] button::before {
+        content: "";
+        width: 18px;
+        height: 18px;
+        flex: none;
+        background: currentColor;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 7h16M4 12h16M4 17h16'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 7h16M4 12h16M4 17h16'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    [data-testid="stExpandSidebarButton"]::after,
+    [data-testid="stSidebarCollapsedControl"] button::after {
+        content: "Menu";
+        line-height: 1;
+    }
+    [data-testid="stExpandSidebarButton"]:hover,
+    [data-testid="stSidebarCollapsedControl"] button:hover {
+        border-color: var(--primary) !important;
+        color: var(--primary) !important;
+    }
+    [data-testid="stExpandSidebarButton"]:focus-visible,
+    [data-testid="stSidebarCollapsedControl"] button:focus-visible {
+        outline: 2px solid var(--primary) !important;
+        outline-offset: 2px;
     }
     /* Chừa chỗ cho nút menu ở góc trên trái. */
     [data-testid="stMainBlockContainer"] { padding-top: 56px !important; }

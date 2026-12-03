@@ -226,6 +226,43 @@ def test_student_pages_usable_on_phone(browser, base_url, wait_ready, width, hei
         ctx.close()
 
 
+@pytest.mark.parametrize("width,height", [(390, 844), (320, 640)])
+def test_phone_menu_button_is_labelled_and_lines_up_with_the_top_bar(browser, base_url, wait_ready, width, height):
+    """Giảng viên/quản trị không có hàng 4 nút như sinh viên: trên điện thoại, nút mở menu là cách DUY NHẤT
+    để chuyển trang. Nó phải có chữ "Menu" (cả tên cho trình đọc màn hình), cùng hàng và cùng chiều cao
+    với ô tài khoản, không đè lên ô đó, và bấm vào thì mở menu bên."""
+    ctx = browser.new_context(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
+    try:
+        page = ctx.new_page()
+        page.goto(base_url, wait_until="domcontentloaded")
+        page.locator("input[aria-label='Mật khẩu']").wait_for(timeout=90000)
+        page.fill("input[aria-label='Tên đăng nhập / Mã số sinh viên']", "giangvien")
+        page.fill("input[aria-label='Mật khẩu']", "gv123")
+        page.get_by_role("button", name="Đăng nhập").click()
+        page.locator(_NAV).wait_for(state="attached", timeout=240000)
+        wait_ready(page)
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        menu.wait_for(state="visible", timeout=30000)
+        # Nút Menu ghim cố định; khối tài khoản cuộn theo trang → so ở đầu trang.
+        page.evaluate("() => { document.querySelectorAll('*').forEach((e) => { e.scrollTop = 0; }); }")
+        page.wait_for_timeout(300)
+        box = menu.bounding_box()
+        account = page.locator(".st-key-dss_account_bar").bounding_box()
+        assert abs(box["height"] - account["height"]) <= 2, (box, account)
+        assert abs((box["y"] + box["height"] / 2) - (account["y"] + account["height"] / 2)) <= 2, (box, account)
+        assert box["x"] + box["width"] <= account["x"] - 4, f"nút Menu đè lên ô tài khoản ở {width}px"
+        assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+        menu.click()
+        sidebar = page.locator("[data-testid='stSidebar']")
+        page.wait_for_function(
+            "document.querySelector('[data-testid=\"stSidebar\"]').getAttribute('aria-expanded') === 'true'",
+            timeout=15000,
+        )
+        sidebar.get_by_role("button", name="Phân tích rủi ro", exact=True).wait_for(state="visible", timeout=15000)
+    finally:
+        ctx.close()
+
+
 def test_mobile_nav_hidden_on_desktop(login, wait_ready):
     """Thanh điều hướng điện thoại không được hiện trên máy tính (giao diện desktop giữ nguyên)."""
     page = login("sv914", "sv914123")
