@@ -1,25 +1,45 @@
-"""FINAL REMAINING-GAPS CLOSURE — Section 7: confirm ai_advisor.py THẬT SỰ
-calls sanitize_conversation_turn_for_provider() when building conversation
-history for the LLM, not just that the function exists in isolation
-(source-inspection, same convention as other wiring tests this engagement)."""
+"""Lịch sử hội thoại là VĂN BẢN TỰ DO do chính sinh viên gõ — sinh viên có thể tự gõ email/SĐT bất kỳ lúc nào.
+Khi tab Tư vấn AI ghép lịch sử gần đây vào bối cảnh gửi LLM, MỖI lượt phải qua
+`privacy_service.sanitize_conversation_turn_for_provider` TRƯỚC khi ghép — prompt gửi đi không được chứa PII thô.
+
+Chạy tab thật bằng AppTest, LLM Gateway giả ghi lại prompt (tests/fixtures/ai_advisor_app.py)."""
 
 from __future__ import annotations
 
-import inspect
+import pytest
 
-from dss.tabs import ai_advisor
+from tests.fixtures.ai_advisor_app import GENERAL_QUESTION, advisor_session
+
+EMAIL = "sv.test@example.com"
+PHONE = "0912345678"
+EARLIER_TURNS = [
+    {"role": "user", "content": f"Em là sinh viên năm 2, liên hệ em qua {EMAIL} hoặc số {PHONE} nhé."},
+    {"role": "assistant", "content": "Chào em, mình đã ghi nhận câu hỏi.", "sources": [], "hallucinated": False},
+]
 
 
-def test_history_snippet_construction_calls_conversation_sanitizer():
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    assert "privacy_service.sanitize_conversation_turn_for_provider(m['content'])" in source
+@pytest.fixture(scope="module")
+def turn():
+    with advisor_session(initial_history=EARLIER_TURNS) as harness:
+        yield harness.turn(GENERAL_QUESTION)
 
 
-def test_sanitizer_call_happens_inside_history_snippet_join_not_elsewhere():
-    """Đảm bảo lời gọi nằm ĐÚNG trong đoạn xây _history_snippet (trước khi
-    join vào _full_student_context), không phải một chỗ không liên quan."""
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    idx_snippet = source.index("_history_snippet = ")
-    idx_sanitizer = source.index("sanitize_conversation_turn_for_provider(m['content'])")
-    idx_full_context = source.index("_full_student_context = _anon_context")
-    assert idx_snippet < idx_sanitizer < idx_full_context
+def test_prompt_sent_to_llm_has_no_raw_pii_from_history(turn):
+    prompt = turn.prompt
+    assert EMAIL not in prompt
+    assert PHONE not in prompt
+    # Lịch sử VẪN được đưa vào (đã khử PII) — không phải bỏ hẳn lịch sử để né kiểm tra.
+    assert "[EMAIL_ẨN_DANH]" in prompt
+    assert "[SĐT_ẨN_DANH]" in prompt
+
+
+def test_sanitized_history_is_part_of_the_student_context_block(turn):
+    """Lịch sử đã khử PII nằm trong khối bối cảnh sinh viên (trước câu hỏi hiện tại), câu hỏi hiện tại không bị
+    lặp lại trong phần lịch sử."""
+    prompt = turn.prompt
+    context = prompt.split("<student_context>", 1)[1].split("</student_context>", 1)[0]
+    history_part = context.split("Lịch sử hội thoại gần đây:", 1)[1]
+    assert "[EMAIL_ẨN_DANH]" in history_part and "[SĐT_ẨN_DANH]" in history_part
+    assert "Chào em, mình đã ghi nhận câu hỏi." in history_part
+    assert GENERAL_QUESTION not in history_part
+    assert GENERAL_QUESTION in prompt.split("<user_query>", 1)[1]
