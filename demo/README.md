@@ -1,7 +1,9 @@
 # Kịch bản demo EduDSS (khoảng 10 phút)
 
-Chạy app: `run_app.bat` (hoặc `streamlit run run_dss.py --server.port 8502` trong thư mục `app/`),
-mở http://localhost:8502. Cần `app/.env` có ít nhất 1 key AI (Gemini hoặc Groq) — xem `.env.example`.
+Chạy app: bấm đúp `CHAY.bat` ở gốc repo rồi mở http://localhost:8501 (lần đầu tự tạo `.venv` và chép
+`.env.example` thành `.env`, chế độ development có sẵn các tài khoản dưới đây). Cách khác: ở gốc repo chạy
+`streamlit run run_dss.py --server.port 8502`, mở http://localhost:8502. Phần trợ lý AI cần `.env` ở gốc repo
+có ít nhất 1 key AI (Gemini hoặc Groq) — xem `.env.example`.
 
 | Vai trò | Tài khoản | Mật khẩu |
 |---|---|---|

@@ -1,6 +1,9 @@
 # EduDSS — Kiến trúc hệ thống
 
 > **Trạng thái: BẢN NHÁP — chờ chủ dự án duyệt** (soạn 21/11/2026, dựa trên commit 6e9710d)
+>
+> Cập nhật 05/12/2026: mục 5.2 (production bật PostgreSQL cho cả 13 kho) và số migration (11, head `7b9e2c4f1a30`) đã
+> đối chiếu lại với code.
 
 Tài liệu này mô tả EduDSS **đang được xây như thế nào** trong code hiện tại. Không có thành phần nào được
 bịa thêm. Mỗi ý đều ghi nguồn (đường dẫn trong repo, có số dòng khi cần). Lý do nào do người soạn tự suy ra
@@ -83,7 +86,7 @@ Nguồn sơ đồ: luồng Internet → Caddy → app → postgres lấy từ `d
 | Màn hình (UI) | Streamlit | `dss/tabs/` (21 file, ví dụ `dashboard.py`, `ai_advisor.py`, `classroom_tab.py`) | Từng tab giao diện; được `dss/main.py:61-68` import |
 | Nghiệp vụ | Python | `dss/services/` (ví dụ `auth_service.py`, `rag_service.py`, `model_registry.py`, `llm_gateway.py`) | Đăng nhập, phân quyền, RAG, kho mô hình, gọi LLM, kế hoạch học tập |
 | Lõi và học máy | scikit-learn `1.8.0`, LightGBM `4.6.0`, SHAP `0.51.0` (`requirements.txt:32-58`) | `dss/core/`, gói huấn luyện `dss/core/training/` | Kho dữ liệu file (`warehouse.py`), huấn luyện, chọn chế độ lưu (`persistence_config.py`), sức khoẻ, số đo |
-| Truy cập CSDL | SQLAlchemy 2, Alembic, psycopg2, pgvector (`requirements.txt:122-130`) | `dss/db/session.py`, `dss/db/models.py`, `dss/db/repositories/`, `dss/db/migrations/versions/` | 41 bảng lõi, 10 migration. Chi tiết: [SCHEMA.md](../database/SCHEMA.md) |
+| Truy cập CSDL | SQLAlchemy 2, Alembic, psycopg2, pgvector (`requirements.txt:122-130`) | `dss/db/session.py`, `dss/db/models.py`, `dss/db/repositories/`, `dss/db/migrations/versions/` | 41 bảng lõi, 11 migration (head `7b9e2c4f1a30`). Chi tiết: [SCHEMA.md](../database/SCHEMA.md) |
 | Nền tảng lớp học | SQLAlchemy (bộ model riêng `PlatformBase`) | `dss/platform/models.py`, `dss/platform/store.py` | 13 bảng `lp_*`: trường, lớp, bài đánh giá, chương trình. Dev dùng SQLite `learning_platform.sqlite3` (`dss/platform/store.py:38-44`) |
 | Bảo mật | Python chuẩn | `dss/security/` (`pseudonymization.py`, `login_throttle.py`, `log_redaction.py`, `upload_security.py`, `prompt_boundary.py`) | Bút danh hoá, chặn đăng nhập dò mật khẩu, che dữ liệu nhạy cảm trong log |
 | Mật khẩu | PBKDF2-HMAC-SHA256, 600.000 vòng | `dss/services/auth_service.py:48-84` | Băm mật khẩu tài khoản nội bộ |
@@ -139,40 +142,39 @@ Mỗi công tắc là biến `EDUDSS_<TÊN>_STORE`, chỉ nhận `local` (mặc 
 Tên chưa có repository Postgres thì từ chối chạy, không âm thầm quay về file
 (`dss/core/persistence_config.py:44-46,98-117`).
 
-| Tính năng (`<TÊN>`) | Nơi đọc công tắc | Bảng Postgres | Prod compose đặt `postgres`? (`docker-compose.prod.yml:70-74`) |
+| Tính năng (`<TÊN>`) | Nơi đọc công tắc | Bảng Postgres | Prod compose đặt `postgres`? (`docker-compose.prod.yml:79-93`) |
 |---|---|---|---|
-| `IDENTITY` | `dss/services/auth_service.py` qua `repository_for` (`persistence_config.py:80-91`) | `users` | ✅ dòng 70 |
-| `LEARNING_PLANS` | `dss/services/learning_plan_history.py:43,164` (production bắt buộc, dòng 43-44) | `recommendations` | ✅ dòng 71 |
-| `PLATFORM` | `dss/platform/store.py:26-30` (production bắt buộc) | 13 bảng `lp_*` | ✅ dòng 72 |
-| `CMS` | `dss/services/cms_lecture_repository.py:127` | `cms_*` | ✅ dòng 73 |
-| `RAG` | `dss/services/vector_store.py:676` | `rag_documents`, `rag_chunks` | ✅ dòng 74 |
-| `PREDICTIONS` | `dss/core/warehouse.py:345` | `predictions` | ❌ không có |
-| `CONSULTATIONS` | `dss/core/warehouse.py:391` | `consultations` | ❌ không có |
-| `ACTIVITY` | `dss/core/warehouse.py:721` | `activity_logs` | ❌ không có |
-| `SUBSCRIPTION` | `dss/services/subscription_service.py:68` | `subscriptions` | ❌ không có |
-| `ACADEMIC` | `dss/services/academic_persistence.py:20` | `students`, `courses`, `grades`… | ❌ không có |
-| `ADMIN_AI_CONFIG` | `dss/services/admin_ai_config.py:38` | `admin_ai_config` | ❌ không có |
-| `AI_TOKEN_USAGE` | `dss/services/token_tracker.py:153` | `ai_token_usage` | ❌ không có |
-| `ML_PROVENANCE` | `dss/services/ml_provenance.py:691`, `dss/services/model_registry.py:165` | `dataset_provenance`, `feature_schema_provenance`, `drift_evaluations` | ❌ không có |
+| `IDENTITY` | `dss/services/auth_service.py` qua `repository_for` (`persistence_config.py:80-95`) | `users` | ✅ dòng 79 |
+| `LEARNING_PLANS` | `dss/services/learning_plan_history.py:43,164` (production bắt buộc, dòng 43-44) | `recommendations` | ✅ dòng 80 |
+| `PLATFORM` | `dss/platform/store.py:26-30` (production bắt buộc) | 13 bảng `lp_*` | ✅ dòng 81 |
+| `CMS` | `dss/services/cms_lecture_repository.py:127` | `cms_*` | ✅ dòng 82 |
+| `RAG` | `dss/services/vector_store.py:676` | `rag_documents`, `rag_chunks` | ✅ dòng 83 |
+| `ADMIN_AI_CONFIG` | `dss/services/admin_ai_config.py:38` | `admin_ai_config` | ✅ dòng 86 |
+| `SUBSCRIPTION` | `dss/services/subscription_service.py:68` | `subscriptions` | ✅ dòng 87 |
+| `ACADEMIC` | `dss/services/academic_persistence.py:20` | `students`, `courses`, `grades`… | ✅ dòng 88 |
+| `ML_PROVENANCE` | `dss/services/ml_provenance.py:698`, `dss/services/model_registry.py:165` | `model_versions`, `model_metrics`, `dataset_provenance`, `feature_schema_provenance`, `drift_evaluations` | ✅ dòng 89 |
+| `ACTIVITY` | `dss/core/warehouse.py:760` | `activity_logs` | ✅ dòng 90 |
+| `AI_TOKEN_USAGE` | `dss/services/token_tracker.py:190` | `ai_token_usage` | ✅ dòng 91 |
+| `PREDICTIONS` | `dss/core/warehouse.py:364` | `predictions` | ✅ dòng 92 |
+| `CONSULTATIONS` | `dss/core/warehouse.py:412` | `consultations` | ✅ dòng 93 |
 
-> ⚠️ **Cần xác nhận: 8 tính năng vẫn lưu file trong production**
->
-> `deploy/production/docker-compose.prod.yml:70-74` chỉ bật Postgres cho 5 tính năng: `IDENTITY`,
-> `LEARNING_PLANS`, `PLATFORM`, `CMS`, `RAG`. File mẫu `deploy/production/production.env.example:33-42`
-> cũng chỉ có các biến đó. Ngoài ra, compose chỉ chuyển vào container những biến được liệt kê trong
-> `environment:` (`--env-file` chỉ dùng để điền `${...}`). Vì vậy dù thêm vào `production.env`, biến mới
-> cũng không vào được app nếu chưa sửa compose (suy luận — cần xác nhận).
->
-> Hệ quả: **dự đoán, lịch sử tư vấn AI, nhật ký hoạt động, gói thuê bao, dữ liệu học vụ, cấu hình AI,
-> số token đã dùng và metadata nguồn gốc mô hình** sẽ nằm trong file ở volume `appdata`, **không** được
-> RLS bảo vệ. Chúng cũng **không** nằm trong bản sao lưu PostgreSQL: runbook ghi rõ không bao gồm
-> "JSON runtime stores" (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:3-6`).
->
-> Code không chặn trường hợp này: chỉ `PLATFORM` (`dss/platform/store.py:29-30`) và `LEARNING_PLANS`
-> (`dss/services/learning_plan_history.py:43-44`) từ chối chạy production khi thiếu Postgres.
->
-> Chủ dự án cần chọn: (a) thêm 8 biến vào `docker-compose.prod.yml` và `production.env.example`, hoặc
-> (b) ghi rõ đây là chủ ý và bổ sung sao lưu volume `appdata`.
+Từ Bước 9 (22/11/2026), production bật PostgreSQL cho **cả 13 kho**. Các biến ghi thẳng giá trị `postgres` trong
+`environment:` của service `app` (`docker-compose.prod.yml:79-93`), nên không cần thêm vào `production.env`.
+Dữ liệu cũ dạng tệp chuyển sang bằng `python -m ops.migrate_file_stores` (`docker-compose.prod.yml:84-85`).
+Thiết kế: [STEP9_FILE_STORES_TO_POSTGRES.md](STEP9_FILE_STORES_TO_POSTGRES.md). Schema đi kèm: 11 migration Alembic,
+head `7b9e2c4f1a30` (thêm cột cho dự đoán, tư vấn, token AI).
+
+Những gì vẫn nằm ở tệp trong volume `appdata`:
+- Tệp mô hình joblib và metadata JSON. `ML_PROVENANCE` chỉ thêm **bản sao** metadata vào PostgreSQL, không thay tệp
+  (mục 5.1; `dss/core/persistence_config.py:67-76`).
+- Bộ dữ liệu tải lên và 3 kho CMS dạng `cms/*.json`: xoá dữ liệu theo yêu cầu chưa phủ các kho này
+  (`docs/security/SECURITY_CHECKLIST.md` §4).
+
+Volume `appdata` được sao lưu hằng ngày cùng CSDL (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:8,158`).
+
+Code chỉ tự chặn production thiếu PostgreSQL ở `PLATFORM` (`dss/platform/store.py:29-30`) và `LEARNING_PLANS`
+(`dss/services/learning_plan_history.py:43-44`). 11 kho còn lại dựa vào cấu hình compose; chạy production bằng cách
+khác (không qua compose này) mà quên đặt biến thì các kho đó âm thầm dùng tệp.
 
 ## 6. Các cách triển khai
 
@@ -196,12 +198,12 @@ hành ghi **NOT_VERIFIED**, chưa có máy staging hay production (`docs/operati
 
 | Tài liệu cũ nói | Code hiện tại | Ghi chú |
 |---|---|---|
-| Không có RDBMS; `PgVectorStore` là stub, cả 4 hàm CRUD không chạy SQL thật (`reports/final_ui_functional_audit/FINAL_ARCHITECTURE_TRUTH.md:117-124,128-130`) | Có PostgreSQL, 54 bảng, 10 migration, RLS. `PgVectorStore.add_chunks` chạy SQL thật có `SET LOCAL app.organization_id` (`dss/services/vector_store.py:364-380`) | Đã thêm dòng cảnh báo lỗi thời vào đầu file đó |
+| Không có RDBMS; `PgVectorStore` là stub, cả 4 hàm CRUD không chạy SQL thật (`reports/final_ui_functional_audit/FINAL_ARCHITECTURE_TRUTH.md:117-124,128-130`) | Có PostgreSQL, 54 bảng, 11 migration, RLS. `PgVectorStore.add_chunks` chạy SQL thật có `SET LOCAL app.organization_id` (`dss/services/vector_store.py:364-380`) | Đã thêm dòng cảnh báo lỗi thời vào đầu file đó |
 | Tài khoản chỉ lưu `users.json` vì "chưa có CSDL SQL thật" (docstring cũ của `dss/services/auth_service.py`) | `repository_for("IDENTITY")` dùng bảng `users` khi bật Postgres | Đã sửa docstring trong đợt này |
 | Schema "chưa chuyển app đang chạy sang dùng" (`dss/db/models.py:3-8`) | Nhiều tính năng đã đọc/ghi Postgres khi bật công tắc (mục 5.2) | Chưa sửa (ngoài phạm vi đợt này) |
 | Docstring `dss/services/auth_service.py:27-28`: "KHÔNG phải SSO/OAuth thật" | Đã có đăng nhập Google OIDC (`dss/services/google_signin.py`) | Chưa sửa (ngoài phạm vi đợt này) |
-| Alembic head ví dụ `9f3a1c7d2e46` (`docs/operations/RELEASE_PROCESS.md:17`) | Head thật là `d2e3a6102601`. Code đọc head trực tiếp từ đồ thị migration, không cố định (`dss/db/schema_contract.py:28-44`) | Chỉ ghi nhận, chưa sửa file đó |
-| Runbook sao lưu: Alembic `797f72d1c666`, 27 bảng (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:8-9`) | 10 migration, head `d2e3a6102601`, 54 bảng | Chỉ ghi nhận |
+| Alembic head ví dụ `9f3a1c7d2e46` (`docs/operations/RELEASE_PROCESS.md:17`) | Head thật là `7b9e2c4f1a30`. Code đọc head trực tiếp từ đồ thị migration, không cố định (`dss/db/schema_contract.py:28-44`) | Chỉ ghi nhận, chưa sửa file đó |
+| Runbook sao lưu: Alembic `797f72d1c666`, 27 bảng (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:8-9`) | 11 migration, head `7b9e2c4f1a30`, 54 bảng | Chỉ ghi nhận |
 | "9 revisions, RLS FORCE on 34 tables", đề xuất thêm RLS cho `rag_chunks` và `model_metrics` (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:63`) | 10 revision; RLS trên 50 bảng; `rag_chunks` và `model_metrics` đã có RLS từ `cbae9b411ed5_…py:60-63` | Xem [SCHEMA.md](../database/SCHEMA.md) mục 5 |
 | Thư mục Flask `web-app/` (`docs/planning/TODO.md:11-18`) | Không có thư mục này; UI là Streamlit trong `dss/` | Đã thêm dòng cảnh báo lỗi thời |
 | File `1.1.1.py` (`docs/planning/TODO_progress.md:1,27`) | Không có file này; điểm vào là `run_dss.py` → `dss/main.py` | Đã thêm dòng cảnh báo lỗi thời |
