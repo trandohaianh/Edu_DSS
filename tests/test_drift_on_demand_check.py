@@ -68,11 +68,45 @@ def test_on_demand_drift_check_reports_insufficient_data_for_unknown_model(wareh
     assert result["status"] == "ERROR"
 
 
-def test_on_demand_drift_check_never_claims_continuous_monitoring():
-    """Xác nhận docstring/kết quả không bao giờ dùng cụm từ ngụ ý giám sát tự
-    động liên tục — đây LÀ điều đề bài cảnh báo rõ không được tuyên bố sai."""
-    import inspect
+def _texts(value):
+    """Mọi chuỗi trong kết quả (kể cả lồng trong dict/list) — đúng những gì giao diện có thể hiển thị."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _texts(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _texts(item)
 
-    source = inspect.getsource(model_registry.run_on_demand_drift_check)
-    assert "giám sát liên tục" not in source.lower()
-    assert "continuous" not in source.lower() or "không" in source.lower()
+
+_CONTINUOUS_CLAIMS = ("giám sát liên tục", "liên tục theo dõi", "tự động giám sát", "continuous", "real-time")
+
+
+def test_on_demand_drift_check_never_claims_continuous_monitoring(warehouse):
+    """Xác nhận kết quả (mọi nhánh: chạy được, không tìm thấy mô hình, thiếu dữ liệu)
+    không bao giờ dùng cụm từ ngụ ý giám sát tự động liên tục — đây LÀ điều đề bài
+    cảnh báo rõ không được tuyên bố sai — và nhánh chạy được tự nói rõ giới hạn."""
+    training_id = _fit_and_save_classifier(warehouse)
+    ok_result = model_registry.run_on_demand_drift_check(training_id, warehouse)
+    missing_result = model_registry.run_on_demand_drift_check("does-not-exist", warehouse)
+    no_split_id, _ = warehouse.save_model_training(
+        dataset_id="ds1",
+        model_pipeline={"kind": "dummy"},
+        model_name="NoSplit",
+        feature_cols=["f1"],
+        target_col="target",
+        metrics={"Accuracy": 0.5},
+        auto_promote=False,
+    )
+    no_split_result = model_registry.run_on_demand_drift_check(no_split_id, warehouse)
+    assert no_split_result["status"] == "INSUFFICIENT_DATA"
+
+    for result in (ok_result, missing_result, no_split_result):
+        text = " ".join(_texts(result)).lower()
+        for claim in _CONTINUOUS_CLAIMS:
+            assert claim not in text, f"Kết quả kiểm tra drift tự nhận '{claim}': {text[:300]}"
+    note = ok_result["window_note"].lower()
+    assert "không phải" in note and "giám sát drift sản xuất" in note, (
+        "Kết quả phải tự nói rõ đây KHÔNG PHẢI giám sát drift sản xuất thật, mỗi lần gọi."
+    )

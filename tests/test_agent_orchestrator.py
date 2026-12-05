@@ -24,16 +24,32 @@ def test_agent_refuses_tool_call_outside_allowlist():
         agent._invoke_tool("os.system", lambda: None)
 
 
+# Giữ dạng đọc mã nguồn: "không có khả năng" (không import shell/SQL, không eval/exec) là thuộc tính
+# tĩnh của module, không gọi hàm nào mà quan sát được. Dùng cây cú pháp (ast) thay vì khớp chuỗi:
+# bắt cả import đặt trong hàm, không báo nhầm chữ trong chú thích/docstring.
+_FORBIDDEN_MODULES = frozenset({"subprocess", "os", "shutil", "pty", "ctypes", "sqlite3", "sqlalchemy", "psycopg"})
+_FORBIDDEN_BUILTINS = frozenset({"eval", "exec", "compile", "__import__"})
+
+
 def test_agent_has_no_arbitrary_sql_or_shell_capability():
-    """Kiểm tra tĩnh: module agent.py không import subprocess/os.system/
-    sqlalchemy text() trực tiếp cho truy vấn tuỳ ý — chỉ gọi qua các service
-    đã có sẵn (gpa_calculator/regulation_resolver/rule_engine/validator)."""
+    """Kiểm tra tĩnh: module agent.py không import subprocess/os/shutil hay
+    thư viện SQL (sqlalchemy text(), sqlite3, psycopg) cho truy vấn tuỳ ý,
+    không gọi eval/exec — chỉ gọi qua các service đã có sẵn
+    (gpa_calculator/regulation_resolver/rule_engine/validator)."""
+    import ast
     import inspect
 
-    source = inspect.getsource(agent)
-    assert "subprocess" not in source
-    assert "os.system" not in source
-    assert "eval(" not in source and "exec(" not in source
+    tree = ast.parse(inspect.getsource(agent))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            imported.add(node.module.split(".")[0])
+    called = {node.func.id for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    assert imported, "Tiền đề: phải đọc được các lệnh import của agent.py"
+    assert not (imported & _FORBIDDEN_MODULES), sorted(imported & _FORBIDDEN_MODULES)
+    assert not (called & _FORBIDDEN_BUILTINS), sorted(called & _FORBIDDEN_BUILTINS)
 
 
 def test_gpa_tool_order_end_to_end_with_full_authorized_context():
@@ -73,15 +89,25 @@ def test_gpa_tool_order_reports_insufficient_data_honestly_not_fabricated():
     assert result.decision is None
 
 
-def test_agent_level_guard_reuses_rule_engine_decide_final_status_not_a_duplicate():
+def test_agent_level_guard_reuses_rule_engine_decide_final_status_not_a_duplicate(monkeypatch):
     """Section 19: bảo đảm 'LLM không override' PHẢI dùng LẠI
     rule_engine.decide_final_status() (nguồn sự thật duy nhất đã test kỹ ở
     test_rule_engine.py), KHÔNG được viết lại logic riêng ở tầng Agent (2 nơi
-    cùng logic dễ lệch nhau như lỗi S-1 đã gặp)."""
-    import inspect
+    cùng logic dễ lệch nhau như lỗi S-1 đã gặp). Kiểm bằng hành vi: thay
+    decide_final_status bằng bản giả, kết quả của tầng Agent phải đi theo nó."""
+    from dss.services import rule_engine
 
-    source = inspect.getsource(agent.enforce_rule_engine_decision_cannot_be_overridden)
-    assert "decide_final_status" in source
+    calls = []
+
+    def fake_decide_final_status(rule_result, llm_suggested_status):
+        calls.append((rule_result, llm_suggested_status))
+        return "FROM_RULE_ENGINE"
+
+    monkeypatch.setattr(rule_engine, "decide_final_status", fake_decide_final_status)
+    rule_result = object()
+    final = agent.enforce_rule_engine_decision_cannot_be_overridden(rule_result, llm_suggested_status="ALLOW")
+    assert calls == [(rule_result, "ALLOW")], "Tầng Agent phải ủy quyền cho rule_engine.decide_final_status"
+    assert final == "FROM_RULE_ENGINE", "Tầng Agent không được tự quyết lại trạng thái cuối cùng"
 
 
 def test_agent_deny_cannot_be_overridden_by_llm_via_agent_layer():
