@@ -24,7 +24,7 @@ from pathlib import Path
 # CHỈ định đường dẫn TƯỜNG MINH tới app/.env (Path(__file__).parent.parent —
 # config.py nằm ở app/dss/config.py nên parent.parent = app/) — KHÔNG dùng
 # load_dotenv() không tham số, vì nó sẽ dò tìm .env theo thư mục làm việc hiện
-# tại (cwd) và có thể vô tình nạp nhầm D:\KLTN\code\.env (chỉ có OPENAI_API_KEY,
+# tại (cwd) và có thể vô tình nạp nhầm <thư mục repo>\.env (chỉ có OPENAI_API_KEY,
 # thiếu GEMINI_API_KEY/GROQ_API_KEY) tuỳ vào nơi lệnh `streamlit run` được gọi.
 #
 # override=False (mặc định của load_dotenv) đảm bảo đúng thứ tự ưu tiên: biến

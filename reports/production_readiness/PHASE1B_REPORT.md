@@ -67,7 +67,7 @@ existing module already correctly avoids logging secrets/tokens/PII, has no dupl
 competing implementation, and no circular-import risk. The defect was purely that it had
 never been `git add`ed, not that its content was wrong. Per the instruction to keep this
 minimal and compatible with the separate `security-hardening` branch's log-redaction work
-(confirmed to exist at `D:/KLTN/edudss-security`, branch `security-hardening` — not touched,
+(confirmed to exist at `<worktree tạm>`, branch `security-hardening` — not touched,
 not merged, not copied from), no redaction logic was added here; that remains
 `security-hardening`'s work to reconcile later.
 

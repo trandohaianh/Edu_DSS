@@ -1,7 +1,7 @@
 # FINAL Production Gap Report — EduDSS
 
 Phiên: "FINAL PRODUCTION GAP CLOSURE + COMPLETE UI/UX REDESIGN" (2026-09-26).
-Worktree: `D:\KLTN\edudss-final-candidate-v2`. Branch: `fix/ml-correctness`.
+Worktree: `<worktree tạm>`. Branch: `fix/ml-correctness`.
 Starting HEAD: `f628990` (đã xác nhận khớp baseline yêu cầu — Phần 0). Ending HEAD: `e7b727d`.
 Không tạo branch mới, không merge, không push.
 
@@ -99,9 +99,9 @@ Không đếm được con số tuyệt đối "icon đã xóa" vì sửa tại 
 
 Chạy 2 lần liên tiếp:
 ```
-cd D:/KLTN/edudss-final-candidate-v2/app
+cd <worktree tạm>/app
 env -u DATABASE_URL -u PGVECTOR_URL LOKY_MAX_CPU_COUNT=2 OMP_NUM_THREADS=2 PYTHONIOENCODING=utf-8 \
-  d:/KLTN/code/.venv/Scripts/python.exe -m pytest tests -q --ignore=tests/e2e --ignore=tests/load
+  <venv của dự án>/Scripts/python.exe -m pytest tests -q --ignore=tests/e2e --ignore=tests/load
 ```
 Lần 1: **749 passed, 158 skipped, 0 failed** (243.06s).
 Lần 2: **749 passed, 158 skipped, 0 failed** (218.63s).

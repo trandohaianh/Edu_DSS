@@ -3,7 +3,7 @@
 Base branch: `main` at `50a016e` (Phase 1B incremental PostgreSQL runtime cutover).
 Security commit integrated: `c752f3af682927943621e58ba9897ef69a429f58` (`security-hardening`,
 range `daf14a7..c752f3a`).
-Integration branch: `integration/phase1b-security8a` (worktree: `D:/KLTN/edudss-integration`).
+Integration branch: `integration/phase1b-security8a` (worktree: `<worktree tạm>`).
 **Not merged into `main`.**
 
 ## Why this could not be a plain `git merge`
@@ -169,7 +169,7 @@ working directories used to build this integration, only what git itself tracks.
 | Check | Result |
 |---|---|
 | Required source files exist (`dss/main.py`, `persistence_config.py`, `logging_config.py`, `security/upload_security.py`, `services/vector_store.py`, `services/subscription_service.py`, `run_dss.py`, `Dockerfile`, `requirements.txt`) | **PASS** — all present |
-| No hardcoded paths tied to the original working directory (`grep` for `D:\KLTN\code`, `edudss-integration`, `edudss-security` across `dss/`/`tests/`) | **PASS** — zero matches |
+| No hardcoded paths tied to the original working directory (`grep` for `<thư mục repo>`, `edudss-integration`, `edudss-security` across `dss/`/`tests/`) | **PASS** — zero matches |
 | Install/import succeeds | **PASS** — every Phase 1B + Phase 8A module (`persistence_config`, `logging_config`, `security.upload_security`, `security.log_redaction`, `security.prompt_boundary`, `services.vector_store`, `services.subscription_service`, `db.models`, all 7 `db.repositories.*`) imports cleanly |
 | App starts | **PASS** — `streamlit run run_dss.py --server.port 8791` started and served requests |
 | Streamlit HTTP health = 200 | **PASS** — `GET /` → HTTP 200; `GET /_stcore/health` → `ok` |

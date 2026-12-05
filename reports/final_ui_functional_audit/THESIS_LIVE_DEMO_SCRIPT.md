@@ -8,7 +8,7 @@ Format per step: **Click** (what to click) / **Say** (what to say while it loads
 
 ## Step 0 — Setup (before the committee arrives)
 
-- Start the app: `d:/KLTN/code/.venv/Scripts/python.exe -m streamlit run run_dss.py`
+- Start the app: `<venv của dự án>/Scripts/python.exe -m streamlit run run_dss.py`
   (or `run_dss.py` via the configured launcher). **Never use a system-wide Python.**
 - Confirm `EDUDSS_MODE` is `DEMO_SYNTHETIC` (default) so demo data paths are available.
 - Pre-warm the AI Advisor / Learning Explainer tab once before presenting, to absorb the

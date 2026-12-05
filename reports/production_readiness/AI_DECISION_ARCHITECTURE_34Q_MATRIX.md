@@ -1,7 +1,7 @@
 # AI Decision Architecture — 34-Question Commercial Readiness Matrix
 
 Nguồn: prompt "FINAL CORRECTNESS + 34-ISSUE COMMERCIAL ARCHITECTURE CLOSURE" (2026-09), Phần 7 (Capability A–K).
-Kiểm tra tại: nhánh `fix/ml-correctness`, worktree `D:\KLTN\edudss-final-candidate-v2`, commit `a62264e` (sau khi sửa H-1/H-2).
+Kiểm tra tại: nhánh `fix/ml-correctness`, worktree `<worktree tạm>`, commit `a62264e` (sau khi sửa H-1/H-2).
 
 **Nguyên tắc đọc bảng này**: hệ thống EduDSS hiện tại là một ứng dụng Streamlit phục vụ đồ án tốt nghiệp (dự đoán ML + RAG tư vấn học tập + quản trị tri thức), KHÔNG PHẢI một nền tảng AI đa tầng cấp doanh nghiệp. Phần lớn Capability B–K mô tả kiến trúc MỤC TIÊU THƯƠNG MẠI (aspirational) chưa tồn tại. Bảng dưới đây báo cáo TRUNG THỰC hiện trạng của **worktree `fix/ml-correctness` tại commit hiện tại** — không quy đổi "có RAG" thành "có Rule Engine", không quy đổi "có ML model" thành "có Deterministic Calculator".
 

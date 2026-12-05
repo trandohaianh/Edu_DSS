@@ -1,13 +1,13 @@
 # C1.3 — UI/UX Redesign Acceptance
 
 Evidence date: 2026-09-27 · Environment: Windows 11, Python 3.12.4, Streamlit 1.52.2, Playwright Chromium, `EDUDSS_ENV=development`, `EDUDSS_MODE` unset (DEMO_SYNTHETIC), **no paid AI keys** (`app/.env` absent), isolated `EDUDSS_DATA_ROOT`.
-All evidence below was produced from **this worktree only**. No screenshots, counts or acceptance results were taken from `D:\KLTN\code` or any other worktree.
+All evidence below was produced from **this worktree only**. No screenshots, counts or acceptance results were taken from `<thư mục repo>` or any other worktree.
 
 ## 1. Branch and HEAD
 
 | Item | Value |
 |---|---|
-| Worktree | `D:\KLTN\edudss-final-candidate-v2` |
+| Worktree | `<worktree tạm>` |
 | Branch | `fix/ml-correctness` |
 | HEAD | `e2241bfd7a1e4f7363047230eddf68e68cb802e7` (unchanged — nothing committed) |
 
@@ -113,7 +113,7 @@ Visible focus ring on buttons, inputs, selects and nav items; labels above every
 ## 16. UI / unit tests
 
 Command (non-E2E, whole suite):
-`..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=D:/KLTN/_c13pt/full --ignore=tests/e2e tests`
+`..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=<thư mục tạm>/full --ignore=tests/e2e tests`
 First run: **1052 passed, 3 failed, 168 skipped, 341.29 s**. Final run (after all C1.3 fixes): **1053 passed, 2 failed, 168 skipped, 339.08 s**.
 - `test_ui_and_system_audit::test_ui_kit_components_rendering` — C1.3 regression (asserted old hex `#047857`); test updated to assert `dss-status--success`; re-run **passed**.
 - `test_c12_release_engineering::test_lock_is_fully_pinned_and_cpu_only`, `::test_third_party_notices_cover_the_lock` — **pre-existing C1.2 failures, not caused by C1.3**: `requirements.txt` starts with a UTF-8 BOM (parsed as package `\ufeff#`) and `THIRD_PARTY_NOTICES.md` does not list `annotated-doc 0.0.5`. C1.3 is forbidden to edit these files.
@@ -126,7 +126,7 @@ Role isolation is tested (not assumed): `test_sidebar_groups_only_reference_tabs
 
 Infrastructure: existing Playwright suite (`tests/e2e`, real Streamlit subprocess with isolated `EDUDSS_DATA_ROOT`, Chromium).
 
-Command: `..\.venv\Scripts\python.exe -m pytest -p no:cacheprovider --basetemp=D:/KLTN/_c13pt/e2e_final -rfEs tests/e2e`
+Command: `..\.venv\Scripts\python.exe -m pytest -p no:cacheprovider --basetemp=<thư mục tạm>/e2e_final -rfEs tests/e2e`
 Final result: **48 passed, 0 failed, 0 skipped — 1104.69 s** (2026-09-28).
 
 New C1.3 journeys (`test_c1_3_ui_journeys_e2e.py`, all passed): login page content (provisioning help, no demo credentials, no Deploy chrome, no sidebar) · logout → login screen · theme switch dark ↔ light with real computed colours · student primary journey + nav scope · lecturer primary journey + nav scope · admin primary journey (Home → Người dùng → Tích hợp LMS/CMS → Cấu hình AI) · AI degraded state (student quick-ask with no provider shows "chưa sẵn sàng", nothing sent) · no horizontal overflow at 1366×768 and 1024×768.

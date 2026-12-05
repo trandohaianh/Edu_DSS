@@ -44,7 +44,7 @@ Current X_new,t ───> Production Model (fθ) ───> Ŷ_(t+1)
 ### Component 1: Centralized Target & Leakage Guard (`dss/core/target_utils.py`)
 Tạo module mới tập trung toàn bộ logic canonical target, alias mapping, leakage guard, phân nhóm xếp loại và hỗ trợ dữ liệu thời gian.
 
-#### [NEW] [target_utils.py](file:///d:/KLTN/code/app/dss/core/target_utils.py)
+#### [NEW] [target_utils.py](../../dss/core/target_utils.py)
 - **Hằng số Canonical & Aliases**:
   - `CANONICAL_TARGET_REGRESSION = "diem_ky_sau"`
   - `CANONICAL_TARGET_CLASSIFICATION = "xep_loai"`
@@ -76,7 +76,7 @@ Tạo module mới tập trung toàn bộ logic canonical target, alias mapping,
 
 ### Component 2: Data Helpers & Synthetic Distinction (`dss/core/data_helpers.py`)
 
-#### [MODIFY] [data_helpers.py](file:///d:/KLTN/code/app/dss/core/data_helpers.py)
+#### [MODIFY] [data_helpers.py](../../dss/core/data_helpers.py)
 - Refactor `generate_data()`:
   - Đổi vai trò thành DEMO / SYNTHETIC DATA ONLY.
   - Gắn nhãn rõ ràng: `df.attrs["data_source_type"] = "synthetic"`.
@@ -90,7 +90,7 @@ Tạo module mới tập trung toàn bộ logic canonical target, alias mapping,
 
 ### Component 3: ML Trainers (`dss/core/trainers.py`)
 
-#### [MODIFY] [trainers.py](file:///d:/KLTN/code/app/dss/core/trainers.py)
+#### [MODIFY] [trainers.py](../../dss/core/trainers.py)
 - **`ClassificationTrainer.train_and_evaluate`**:
   - Áp dụng `canonicalize_columns` và `filter_leakage_features` ngay từ đầu.
   - Khi `target_col == 'xep_loai'`: chặn tuyệt đối `grade`, `diem_ky_sau`, `final_score` lọt vào $X$.
@@ -108,7 +108,7 @@ Tạo module mới tập trung toàn bộ logic canonical target, alias mapping,
 
 ### Component 4: Model Service & Leakage Detection (`dss/services/model_service.py`)
 
-#### [MODIFY] [model_service.py](file:///d:/KLTN/code/app/dss/services/model_service.py)
+#### [MODIFY] [model_service.py](../../dss/services/model_service.py)
 - Cập nhật `find_leaky_feature_cols`:
   - Tích hợp `get_leaky_target_columns` từ `target_utils.py`.
   - Tự động đánh dấu các alias/derived targets là leaky columns.
@@ -124,7 +124,7 @@ Tạo module mới tập trung toàn bộ logic canonical target, alias mapping,
 
 ### Component 5: Bootstrap Service (`dss/core/bootstrap_service.py`)
 
-#### [MODIFY] [bootstrap_service.py](file:///d:/KLTN/code/app/dss/core/bootstrap_service.py)
+#### [MODIFY] [bootstrap_service.py](../../dss/core/bootstrap_service.py)
 - Trong `_detect_default_training_config`:
   - Ưu tiên tìm canonical targets (`diem_ky_sau`, `xep_loai`) trước legacy aliases.
   - Áp dụng `filter_leakage_features` để default features không chứa các cột rò rỉ.
@@ -135,7 +135,7 @@ Tạo module mới tập trung toàn bộ logic canonical target, alias mapping,
 
 ### Component 6: Warehouse & Model Registry Metadata (`dss/core/warehouse.py`)
 
-#### [MODIFY] [warehouse.py](file:///d:/KLTN/code/app/dss/core/warehouse.py)
+#### [MODIFY] [warehouse.py](../../dss/core/warehouse.py)
 - Cập nhật `save_model_training`:
   - Lưu thêm các trường metadata:
     - `data_source_type`: `"synthetic"` hoặc `"real"`
@@ -149,7 +149,7 @@ Tạo module mới tập trung toàn bộ logic canonical target, alias mapping,
 
 ### Component 7: UI Tabs & Advisory Updates
 
-#### [MODIFY] [ml_hub.py](file:///d:/KLTN/code/app/dss/tabs/ml_hub.py)
+#### [MODIFY] [ml_hub.py](../../dss/tabs/ml_hub.py)
 - Giao diện chọn Target & Feature:
   - Tự động loại bỏ các target-related/alias columns khỏi multiselect features.
   - Hiển thị nhãn rõ ràng: `Chế độ dữ liệu: Mô phỏng (Synthetic/Demo)` vs `Chế độ dữ liệu: Thực tế (Real)`.
@@ -158,18 +158,18 @@ Tạo module mới tập trung toàn bộ logic canonical target, alias mapping,
 - Tab Dự đoán:
   - Phiếu nhập thông tin sinh viên chỉ hiển thị các features đầu vào hợp lệ tại thời điểm $t$, không cho phép nhập target hay alias của target.
 
-#### [MODIFY] [advisory.py](file:///d:/KLTN/code/app/dss/tabs/advisory.py)
+#### [MODIFY] [advisory.py](../../dss/tabs/advisory.py)
 - Sửa cấu hình định hướng `ORIENTATIONS`:
   - Đổi `'diem_ky_sau'` trong `key_features` thành `'diem_ky_nay'` (kết quả học kỳ hiện tại đã biết của sinh viên).
 
-#### [MODIFY] [home.py](file:///d:/KLTN/code/app/dss/tabs/home.py) & [dashboard.py](file:///d:/KLTN/code/app/dss/tabs/dashboard.py)
+#### [MODIFY] [home.py](../../dss/tabs/home.py) & [dashboard.py](../../dss/tabs/dashboard.py)
 - Cập nhật thứ tự ưu tiên tìm cột điểm số và xếp loại: ưu tiên `diem_ky_sau` và `xep_loai` lên hàng đầu trước `final_score` và `grade`.
 
 ---
 
 ### Component 8: Test Suite Mới
 
-#### [NEW] [test_target_leakage_and_modes.py](file:///d:/KLTN/code/app/tests/test_target_leakage_and_modes.py)
+#### [NEW] [test_target_leakage_and_modes.py](../../tests/test_target_leakage_and_modes.py)
 Triển khai toàn bộ 15 tests bắt buộc theo yêu cầu:
 - **TEST 1**: Classification leakage (target = `xep_loai` -> `grade`, `diem_ky_sau`, `final_score` không có trong X).
 - **TEST 2**: Regression leakage (target = `diem_ky_sau` -> `final_score`, `xep_loai`, `grade` không có trong X).
@@ -194,11 +194,11 @@ Triển khai toàn bộ 15 tests bắt buộc theo yêu cầu:
 ### Automated Tests
 1. Chạy toàn bộ 15 tests mới:
    ```powershell
-   D:\KLTN\code\.venv\Scripts\pytest.exe tests/test_target_leakage_and_modes.py -v
+   <venv của dự án>\Scripts\pytest.exe tests/test_target_leakage_and_modes.py -v
    ```
 2. Chạy lại toàn bộ test suite hiện có để đảm bảo 100% backward compatibility:
    ```powershell
-   D:\KLTN\code\.venv\Scripts\pytest.exe tests/test_auth_service.py tests/test_cache.py tests/test_lecturer_dashboard_overview.py tests/test_lecturer_home_dashboard_separation.py tests/test_llm_service.py tests/test_model_registry.py tests/test_prediction_source_of_truth.py tests/test_rag_service.py tests/test_rbac.py tests/test_session_isolation.py -v
+   <venv của dự án>\Scripts\pytest.exe tests/test_auth_service.py tests/test_cache.py tests/test_lecturer_dashboard_overview.py tests/test_lecturer_home_dashboard_separation.py tests/test_llm_service.py tests/test_model_registry.py tests/test_prediction_source_of_truth.py tests/test_rag_service.py tests/test_rbac.py tests/test_session_isolation.py -v
    ```
 
 ### Manual / Integration Verification

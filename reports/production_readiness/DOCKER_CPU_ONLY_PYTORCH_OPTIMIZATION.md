@@ -11,7 +11,7 @@ by this task), **NOT VERIFIED**, **NOT APPLICABLE**.
 |---|---|
 | Accepted base | `integration/workstream-a-b` @ `8aa90b3` |
 | Branch | `optimization/docker-cpu-only-pytorch` |
-| Worktree | `D:/KLTN/edudss-docker-cpu` |
+| Worktree | `<worktree tạm>` |
 | Final candidate commit | `0dbc171` — "fix: deterministic CPU-only PyTorch + drop xgboost's GPU-only nccl dep" |
 
 ## 2. Root cause of the CUDA/NVIDIA dependencies
@@ -373,7 +373,7 @@ as caused by this change.
 ## 17. Fresh-checkout reproducibility
 
 A detached worktree was created from the final commit `0dbc171`
-(`git worktree add --detach`, at `D:/KLTN/edudss-cpu-fresh-checkout`).
+(`git worktree add --detach`, at `<worktree tạm>`).
 **No venv junction/symlink was used this time** — a brand-new venv was
 created from scratch (`python -m venv .venv`), and the documented
 install procedure from `README.md` was followed exactly:

@@ -12,7 +12,7 @@ for a live third-party system — inherited, unrelated to this workstream),
 ## 2. Final candidate commit
 
 `closure/workstream-c-ml-ai-governance` @ `5c38b46` (worktree
-`D:/KLTN/edudss-closure-c`).
+`<worktree tạm>`).
 
 ## 3. Files changed
 

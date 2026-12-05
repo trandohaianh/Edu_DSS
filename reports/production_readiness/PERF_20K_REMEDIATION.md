@@ -1,7 +1,7 @@
 # 20,000-Student Batch Prediction — Performance Remediation
 
 Base commit: `dbc4bb253b370be4b1253d08f5d9245948f2c471` (current accepted main).
-Branch: `performance/20k-batch-remediation` (worktree: `D:/KLTN/edudss-performance`).
+Branch: `performance/20k-batch-remediation` (worktree: `<worktree tạm>`).
 Candidate commit: see below (created after this report). **Not merged into `main`.**
 `stash@{0}` and all other worktrees were never touched at any point in this pass.
 

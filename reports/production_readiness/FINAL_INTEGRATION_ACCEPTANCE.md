@@ -13,7 +13,7 @@ Full ancestor chain confirmed present in `main` via `git merge-base --is-ancesto
 | Check | Result |
 |---|---|
 | Required source files present | PASS — all Phase 1B/8A modules confirmed (`persistence_config`, `logging_config`, `security.*`, `services.vector_store`, `services.subscription_service`, `db.models`, all `db.repositories.*`) |
-| No hardcoded original-directory paths | PASS — zero matches for `D:\KLTN\code`, `edudss-integration`, `edudss-security`, `edudss-main-fresh-check` |
+| No hardcoded original-directory paths | PASS — zero matches for `<thư mục repo>`, `edudss-integration`, `edudss-security`, `edudss-main-fresh-check` |
 | Imports | PASS — all modules import cleanly |
 | Test discovery | PASS — 560 tests collected, matching every prior worktree exactly |
 | Streamlit startup | PASS |

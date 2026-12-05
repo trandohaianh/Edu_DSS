@@ -17,7 +17,7 @@ Phiên: "FINAL PRODUCTION GAP CLOSURE" (2026-09-26), Phần 42.
 | CSS trùng lặp | **0** — chỉ có đúng 1 file theme trung tâm (`dss/styles/main.css`), không có `<style>` block rải rác trong các file `dss/tabs/*.py` |
 | Logo/brand mark lặp lại | 4 điểm (`main.py` sidebar, `home.py` landing hero, `loading_screen.py`, `auth_service.py` login) — **KHÔNG phải trùng lặp thừa**: mỗi nơi phục vụ 1 màn hình/trạng thái khác nhau (sidebar thường trực, trang chào mừng, màn tải, màn đăng nhập) — đây là mẫu hợp lý cho brand presence xuyên suốt nhiều màn hình riêng biệt, không phải code sao chép không cần thiết |
 | Theme cũ/sidebar cũ còn sót | Không tìm thấy — không có file `*_old.py`/`*_legacy.py`/`*_v1.py` nào trong `dss/tabs/` |
-| Login HTML/CSS cũ | File `login.html`/`login.css` (tham chiếu thiết kế gốc do người dùng cung cấp) nằm ở `D:\KLTN\code` (thư mục làm việc CHÍNH, KHÔNG PHẢI trong worktree `fix/ml-correctness`/repo Git này) — không thuộc phạm vi audit code base, không phải "dead code" trong ứng dụng |
+| Login HTML/CSS cũ | File `login.html`/`login.css` (tham chiếu thiết kế gốc do người dùng cung cấp) nằm ở `<thư mục repo>` (thư mục làm việc CHÍNH, KHÔNG PHẢI trong worktree `fix/ml-correctness`/repo Git này) — không thuộc phạm vi audit code base, không phải "dead code" trong ứng dụng |
 | Component UI dùng chung trùng lặp | Không tìm thấy — `ui_kit.py` là ĐIỂM DUY NHẤT định nghĩa `section_header`/`page_header`/`kpi_row`/`render_badge`/`empty_state`/`error_state`/`metric_card`, không có bản sao nào khác |
 
 ## Phân loại (theo yêu cầu)

@@ -6,7 +6,7 @@
 |---|---|
 | Base | `docs/phase16-release-package` @ `f7d3690` (linear descendant, confirmed via `git merge-base --is-ancestor`) |
 | Branch | `release/final-candidate-verification` |
-| Worktree | `D:/KLTN/edudss-final-release` |
+| Worktree | `<worktree tạm>` |
 
 ## 1. What "fresh checkout" means for this gate, precisely
 

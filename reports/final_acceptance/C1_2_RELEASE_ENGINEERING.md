@@ -1,6 +1,6 @@
 # C1.2 — Release Engineering Acceptance
 
-Evidence date: 2026-09-28 · Host: Windows 11 + Docker Desktop (Server 29.8.0, containerd snapshotter, data root relocated to `E:\DockerBackup\DockerDesktopWSL`) · Worktree `D:\KLTN\edudss-final-candidate-v2`, branch `fix/ml-correctness`, HEAD `e2241bfd7a1e4f7363047230eddf68e68cb802e7` (dirty; nothing committed, merged or pushed).
+Evidence date: 2026-09-28 · Host: Windows 11 + Docker Desktop (Server 29.8.0, containerd snapshotter, data root relocated to `E:\DockerBackup\DockerDesktopWSL`) · Worktree `<worktree tạm>`, branch `fix/ml-correctness`, HEAD `e2241bfd7a1e4f7363047230eddf68e68cb802e7` (dirty; nothing committed, merged or pushed).
 
 ## Status summary
 

@@ -53,7 +53,7 @@ trong `dss/core/roles.py`.
 
 > ✅ **ĐÃ CHỐT (21/11/2026): thí điểm 1 trường, tối đa 50 người dùng đồng thời.**
 > - Căn cứ: mức đã đo được là 50 thao tác CSDL đồng thời, p95 452 ms, trên một máy dev
->   (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:222`).
+>   (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)).
 > - **Chưa đo** số phiên trình duyệt đồng thời. Phải đo trên máy chủ thật trước khi nghiệm thu
 >   (AC-HN-04 trong [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md)).
 > - Không hứa "20.000 người dùng". Con số 20.000 chỉ là phép đo **dự đoán theo lô**

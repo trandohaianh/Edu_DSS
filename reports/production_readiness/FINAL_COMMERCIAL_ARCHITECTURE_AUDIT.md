@@ -1,7 +1,7 @@
 # FINAL Commercial Architecture Audit — EduDSS
 
 Phiên: "FINAL CORRECTNESS + 34-ISSUE COMMERCIAL ARCHITECTURE CLOSURE" (2026-09-25/26).
-Worktree: `D:\KLTN\edudss-final-candidate-v2`. Branch: `fix/ml-correctness`. Không tạo branch mới, không merge, không push.
+Worktree: `<worktree tạm>`. Branch: `fix/ml-correctness`. Không tạo branch mới, không merge, không push.
 
 ## 1. Starting branch/HEAD
 
@@ -120,7 +120,7 @@ Xem `AI_DECISION_ARCHITECTURE_34Q_MATRIX.md` (đầy đủ). Tóm tắt: 9/34 `I
 | 6 | `advisory.py` (Career Advisor chat) không đi qua `LLMGateway` | P2 | `dss/tabs/advisory.py:889` | Gọi `llm_integration.call_ai_provider(prompt, ...)` trực tiếp — bỏ qua quota/rate-limit/audit tập trung của Gateway (không bị lỗi H-1 vì không qua Gateway, nhưng cũng không có governance của Gateway) |
 | 7 | 55 vị trí `except Exception: pass` (silent) trong `dss/` | P3 (đã spot-check 4/55, đa số là "best-effort secondary action", không swallow lỗi luồng chính) | Toàn `dss/` (danh sách đầy đủ trong log phiên) | KHÔNG sửa hàng loạt (rủi ro thay đổi hành vi không kiểm chứng được ở quy mô lớn trong 1 phiên) — 1 vị trí đáng chú ý nhất: `subscription_service.py:160` (parse ngày hết hạn hợp đồng lỗi -> im lặng bỏ qua thay vì fail-closed) — khuyến nghị xem lại riêng, KHÔNG sửa trong phiên này (ngoài phạm vi H-1/H-2) |
 | 8 | ~50 file báo cáo "FINAL_*"/"PHASE*" có sẵn trong `production_readiness/` từ phiên trước | P2 (tài liệu, không phải code) | `app/reports/production_readiness/` | Có khả năng mâu thuẫn với audit độc lập mới — xem Mục 11 và `CANONICALIZATION_PLAN.md` |
-| 9 | 50+ worktree/branch cho cùng dự án, nhiều cụm trùng lặp rõ rệt (observability ×7, phase13 ×5, phase14 ×4) | P2 (quản lý mã nguồn, không phải bug) | Toàn bộ `D:\KLTN\` | Xem `CANONICALIZATION_PLAN.md` — CHƯA đề xuất xóa gì, chỉ lập kế hoạch |
+| 9 | 50+ worktree/branch cho cùng dự án, nhiều cụm trùng lặp rõ rệt (observability ×7, phase13 ×5, phase14 ×4) | P2 (quản lý mã nguồn, không phải bug) | Toàn bộ `<thư mục làm việc>` | Xem `CANONICALIZATION_PLAN.md` — CHƯA đề xuất xóa gì, chỉ lập kế hoạch |
 
 ## 13. Deleted/deprecated code
 
@@ -130,9 +130,9 @@ Xem `AI_DECISION_ARCHITECTURE_34Q_MATRIX.md` (đầy đủ). Tóm tắt: 9/34 `I
 
 Chạy 2 lần liên tiếp (Phần 10 yêu cầu), cùng lệnh:
 ```
-cd D:/KLTN/edudss-final-candidate-v2/app
+cd <worktree tạm>/app
 env -u DATABASE_URL -u PGVECTOR_URL LOKY_MAX_CPU_COUNT=2 OMP_NUM_THREADS=2 PYTHONIOENCODING=utf-8 \
-  d:/KLTN/code/.venv/Scripts/python.exe -m pytest tests -q --ignore=tests/e2e --ignore=tests/load
+  <venv của dự án>/Scripts/python.exe -m pytest tests -q --ignore=tests/e2e --ignore=tests/load
 ```
 Lần 1: **719 passed, 158 skipped, 0 failed** (194.12s).
 Lần 2: **719 passed, 158 skipped, 0 failed** (193.15s).
