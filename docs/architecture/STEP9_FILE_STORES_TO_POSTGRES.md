@@ -78,8 +78,6 @@ Kho **chưa có** bản PostgreSQL mà chứa dữ liệu sinh viên:
 ## 6. Câu hỏi cho chủ dự án
 1. Duyệt cả 3 đợt, hay chỉ đợt A + B trước?
 2. Hạn mức lượt gọi AI/tháng mặc định cho một trường khi bật thuê bao?
-3. Bản Streamlit là portfolio công khai, còn bản đem bán là SaaS (FastAPI + Next.js). Có muốn dồn công sức "production
-   thật" sang bản SaaS thay vì bản này không?
 
 ## 7. Kết quả (22/11/2026)
 

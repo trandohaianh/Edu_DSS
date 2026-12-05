@@ -196,7 +196,7 @@ dùng mạng `edge` hay Caddy của FieldOps; `deploy/cloud/README.md` trỏ san
 
 ## 11. Kiểm thử
 
-Python: `D:/KLTN/edudss-final-candidate-v2/.venv/Scripts/python.exe` (venv của dự án). Lệnh:
+Python: venv của dự án (`.venv/Scripts/python.exe`). Lệnh:
 `python -m pytest -q -p no:cacheprovider --basetemp=<tạm>` chạy trong một git worktree riêng tại
 đúng commit cần đo.
 
