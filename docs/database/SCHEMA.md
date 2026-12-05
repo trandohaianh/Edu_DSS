@@ -389,7 +389,7 @@ Runbook **chỉ** bao gồm PostgreSQL, không gồm file mô hình, dataset, fi
 |---|---|---|
 | `reports/production_readiness/PHASE1_REPORT.md:28,110-112` | 20 bảng | 20 bảng chỉ đúng với migration đầu `4915552f6063` |
 | `reports/production_readiness/PHASE1C_PERSISTENCE_COMPLETION.md:225-226,322`; `reports/production_readiness/FINAL_PHASE1C_ACCEPTANCE.md:26,40` | 27 bảng, 5 migration (tới `797f72d1c666`) | Đúng tại thời điểm Phase 1C; nay đã có thêm 5 migration |
-| `reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:63` | 9 revision, RLS FORCE trên 34 bảng, 70 FK; đề xuất thêm RLS cho `rag_chunks`, `model_metrics` | 10 revision. RLS trên 50 bảng; riêng nhóm lọc trực tiếp theo `organization_id` đúng là 34. 70 FK chỉ đúng cho 41 bảng lõi; tổng là 86. `rag_chunks` và `model_metrics` **đã có** RLS từ `cbae9b411ed5` |
+| báo cáo nghiệm thu nội bộ 09/2026 (không công khai) | 9 revision, RLS FORCE trên 34 bảng, 70 FK; đề xuất thêm RLS cho `rag_chunks`, `model_metrics` | 10 revision. RLS trên 50 bảng; riêng nhóm lọc trực tiếp theo `organization_id` đúng là 34. 70 FK chỉ đúng cho 41 bảng lõi; tổng là 86. `rag_chunks` và `model_metrics` **đã có** RLS từ `cbae9b411ed5` |
 | `docs/operations/BACKUP_RECOVERY_RUNBOOK.md:8-9` | Alembic `797f72d1c666`, 27 bảng | Head `d2e3a6102601`, 54 bảng |
 | `docs/operations/RELEASE_PROCESS.md:17` | Ví dụ `alembic_head` = `9f3a1c7d2e46` | Head thật `d2e3a6102601` (chưa sửa file đó trong đợt này) |
 | **Thực tế** | | **54 bảng** (41 + 13 `lp_*`) + `alembic_version`; **10 migration**; **50 bảng có RLS**; **86 FK** |

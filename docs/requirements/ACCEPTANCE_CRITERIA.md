@@ -75,14 +75,14 @@ Tài liệu liên quan: [PRD.md](PRD.md) · [MVP_SCOPE.md](MVP_SCOPE.md) ·
 | AC-BM-02 | Ở production: 0 tài khoản demo được tạo, trang đăng nhập không hiện mật khẩu demo, sinh viên không tự đăng nhập kiểu `<mã số>123` | Chạy với `EDUDSS_ENV` không đặt (`dss/core/runtime_mode.py:6-10`), mở trang đăng nhập, liệt kê người dùng | `tests/test_c1_production_mode_and_auth.py:88-128`; `reports/final_acceptance/C1_1_SECURITY_PRIVACY_HARDENING.md:264`; `reports/final_acceptance/C1_3_UI_UX_ACCEPTANCE.md:132` | Đạt có bằng chứng |
 | AC-BM-03 | Mật khẩu băm PBKDF2-SHA256 600.000 vòng. Băm cũ vẫn đăng nhập được và được nâng cấp | `tests/test_c1_production_mode_and_auth.py:130-140` | `reports/final_acceptance/C1_1_SECURITY_PRIVACY_HARDENING.md:264` | Đạt có bằng chứng |
 | AC-BM-04 | Phân quyền 2 lớp: mở trang ngoài quyền bị chặn ở menu **và** ở hàm | `tests/test_rbac.py`; gọi hàm có `@require_role` bằng vai trò sai | `dss/core/roles.py:240-241`, `dss/services/auth_service.py:435`; `reports/performance_optimization/PERFORMANCE_COMPARISON.md:62` | Đạt có bằng chứng |
-| AC-BM-05 | RLS FORCE trên mọi bảng có `organization_id`, kiểm bằng vai trò CSDL **không** phải superuser: trường A đọc/ghi 0 bản ghi của trường B | Bộ test RLS trên PostgreSQL thật | `reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:41`, `:192` (34/34 bảng, 26 test); `reports/stage23/ACCEPTANCE.md:65-68` | Đạt có bằng chứng |
-| AC-BM-06 | RLS cũng áp dụng cho `rag_chunks` và `model_metrics` (2 bảng không có `organization_id`) | Truy vấn 2 bảng này bằng phiên của trường khác | Migration có chính sách qua bảng cha (`dss/db/migrations/versions/cbae9b411ed5_row_level_security_tenant_isolation.py:60-62`), nhưng báo cáo ghi "no policy" (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:41`) | Chưa có bằng chứng (xem Mâu thuẫn số 7) |
+| AC-BM-05 | RLS FORCE trên mọi bảng có `organization_id`, kiểm bằng vai trò CSDL **không** phải superuser: trường A đọc/ghi 0 bản ghi của trường B | Bộ test RLS trên PostgreSQL thật | báo cáo nghiệm thu nội bộ 09/2026 (không công khai) (34/34 bảng, 26 test); `reports/stage23/ACCEPTANCE.md:65-68` | Đạt có bằng chứng |
+| AC-BM-06 | RLS cũng áp dụng cho `rag_chunks` và `model_metrics` (2 bảng không có `organization_id`) | Truy vấn 2 bảng này bằng phiên của trường khác | Migration có chính sách qua bảng cha (`dss/db/migrations/versions/cbae9b411ed5_row_level_security_tenant_isolation.py:60-62`), nhưng báo cáo ghi "no policy" (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)) | Chưa có bằng chứng (xem Mâu thuẫn số 7) |
 | AC-BM-07 | Dữ liệu gửi cho AI đã bút danh hoá: không có tên hay mã SV thật | `tests/test_c1_pseudonymization_and_payload.py` | `reports/final_acceptance/C1_1_SECURITY_PRIVACY_HARDENING.md:265` (21 test) | Đạt có bằng chứng |
 | AC-BM-08 | Webhook LMS thiếu secret hoặc sai chữ ký thì bị từ chối (fail closed) | Gửi webhook không ký và ký sai | `dss/services/lms_live_sync.py:48-52`; `reports/production_readiness/ABC_ONBOARDING_INTEGRATION.md:45-50` | Đạt có bằng chứng |
 | AC-BM-09 | Đăng nhập Google: email chưa có tài khoản EduDSS thì không tự được cấp quyền ở production. Vai trò vẫn do tài khoản EduDSS quyết định | `tests/test_fullstack_google_signin.py` | `dss/services/google_signin.py:1-11`, `dss/core/runtime_mode.py:99`. Không tìm thấy biên bản kết quả chạy | Chưa có bằng chứng |
 | AC-BM-10 | HTTPS độc lập: HTTP chuyển sang HTTPS (308), có header HSTS/CSP/`X-Frame-Options`, WebSocket nâng cấp được (101), `smoke.sh` đạt 4/4 | `cd deploy/standalone && docker compose up -d --build && bash smoke.sh https://<APP_DOMAIN>` (`deploy/standalone/README.md:23-31`) | `reports/BO_KHUNG_DU_AN.md:152-172` (chạy với CA nội bộ, `edudss.localhost`) | Đạt có bằng chứng (chỉ với chứng chỉ nội bộ) |
 | AC-BM-11 | Xin được chứng chỉ Let's Encrypt thật cho tên miền công khai | Chạy như AC-BM-10 với tên miền thật | `reports/BO_KHUNG_DU_AN.md:174` ghi "Chưa kiểm" | Chưa có bằng chứng |
-| AC-BM-12 | Sao lưu CSDL → kiểm tra → khôi phục vào **CSDL trống riêng** → đăng nhập và RLS vẫn đúng, trên **schema hiện tại** | `docs/operations/BACKUP_RECOVERY_RUNBOOK.md` (`ops/backup_recovery.py`), `tests/test_backup_recovery_integration.py` (`:113`) | Đạt trên schema cũ (`reports/production_readiness/PHASE13_BACKUP_RECOVERY.md:102`), nhưng "NOT_VERIFIED on this branch" (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:368`) | Chưa có bằng chứng |
+| AC-BM-12 | Sao lưu CSDL → kiểm tra → khôi phục vào **CSDL trống riêng** → đăng nhập và RLS vẫn đúng, trên **schema hiện tại** | `docs/operations/BACKUP_RECOVERY_RUNBOOK.md` (`ops/backup_recovery.py`), `tests/test_backup_recovery_integration.py` (`:113`) | Đạt trên schema cũ (`reports/production_readiness/PHASE13_BACKUP_RECOVERY.md:102`), nhưng "NOT_VERIFIED on this branch" (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)) | Chưa có bằng chứng |
 | AC-BM-13 | Khôi phục toàn bộ (CSDL + mô hình + tệp tải lên + cấu hình) đạt RPO/RTO đã chốt | Diễn tập khôi phục lên máy sạch | Runbook chỉ có mức **tạm**: RPO 24 giờ, RTO 4 giờ (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:136-137`). **22/11/2026:** khôi phục CSDL cỡ thí điểm (124 MB) mất 17 giây, khớp số dòng và RLS (`docs/testing/STEP8_SYSTEM_TEST_REPORT.md` §3). Tệp ngoài CSDL chưa diễn tập gộp | Một phần: phần CSDL có bằng chứng |
 
 > ⏳ **CHỜ CHỦ DỰ ÁN CHỌN: RPO/RTO dùng để nghiệm thu.**
@@ -95,11 +95,11 @@ Tài liệu liên quan: [PRD.md](PRD.md) · [MVP_SCOPE.md](MVP_SCOPE.md) ·
 | ID | Tiêu chí (đo được) | Cách kiểm | Bằng chứng hiện có (path) | Trạng thái |
 |---|---|---|---|---|
 | AC-HN-01 | Dự đoán theo lô 20.000 bản ghi: **< 5 giây và > 5.000 bản ghi/giây**. Đây là dự đoán theo lô, **không phải** 20.000 người dùng đồng thời | Chạy benchmark 20K | Ngưỡng ở `reports/production_readiness/ABC_ONBOARDING_INTEGRATION.md:54`. Kết quả đo dao động giữa các lần (xem Mâu thuẫn số 4) | Đạt có bằng chứng ở phần lớn các lần đo, nhưng **không ổn định** |
-| AC-HN-02 | 50 thao tác CSDL đồng thời: p95 ≤ 500 ms, lỗi ≤ 1% (SLO thử nghiệm ở `reports/production_readiness/WORKSTREAM_D_SCALE_RECOVERY.md:124-126`) | `tests/load/test_concurrency_capacity.py` | `reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:222` (50 đồng thời, p95 452 ms, 0 lỗi, 1 máy dev) | Đạt có bằng chứng (xem Mâu thuẫn số 5) |
-| AC-HN-03 | Chạy liên tục 300 giây không lỗi | `tests/load/test_soak.py` | `reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:223` (70.887 thao tác, 0 lỗi; **không phải** 72 giờ) | Đạt có bằng chứng |
+| AC-HN-02 | 50 thao tác CSDL đồng thời: p95 ≤ 500 ms, lỗi ≤ 1% (SLO thử nghiệm ở `reports/production_readiness/WORKSTREAM_D_SCALE_RECOVERY.md:124-126`) | `tests/load/test_concurrency_capacity.py` | báo cáo nghiệm thu nội bộ 09/2026 (không công khai) (50 đồng thời, p95 452 ms, 0 lỗi, 1 máy dev) | Đạt có bằng chứng (xem Mâu thuẫn số 5) |
+| AC-HN-03 | Chạy liên tục 300 giây không lỗi | `tests/load/test_soak.py` | báo cáo nghiệm thu nội bộ 09/2026 (không công khai) (70.887 thao tác, 0 lỗi; **không phải** 72 giờ) | Đạt có bằng chứng |
 | AC-HN-04 | **50 phiên trình duyệt** đồng thời (mức đã chốt 21/11) chạy được, lỗi ≤ 1% (như AC-HN-02). ⏳ Ngưỡng thời gian phản hồi cho trình duyệt: repo chưa có số, cần chốt khi đo | Thử tải bằng trình duyệt thật | **22/11/2026, máy dev:** 50 phiên đăng nhập cùng một giây, 0% lỗi; đăng nhập p95 88–117 giây do app chỉ có một tiến trình (`docs/testing/STEP8_SYSTEM_TEST_REPORT.md` §4). **Bước 9 (22/11/2026):** 3 tiến trình sau Caddy, 50 phiên 0% lỗi, đăng nhập p95 76,6 giây; 25 phiên p95 53,1 giây so với 79,1 giây khi chạy 1 tiến trình trong cùng điều kiện (`docs/operations/SCALING.md`). Máy dev vừa chạy app vừa chạy trình duyệt kiểm thử nên bị quá tải | Đạt về tỷ lệ lỗi; **chưa đạt** về thời gian phản hồi (chờ chốt ngưỡng và đo trên máy chủ thí điểm) |
 | AC-HN-05 | Không tràn ngang trang ở 1920×1080, 1440×900, 1366×768 và 1024×768 | Playwright so `scrollWidth` với `clientWidth`; `tests/e2e/test_c1_3_ui_journeys_e2e.py:141-142` | `reports/final_ui_functional_audit/RESPONSIVE_ACCESSIBILITY_REPORT.md:3-13`, `reports/final_acceptance/C1_3_UI_UX_ACCEPTANCE.md:106-107` | Đạt có bằng chứng |
-| AC-HN-06 | Container khởi động "healthy"; `/healthz` và `/readyz` trả 200 khi sẵn sàng | `docker compose ps`; gọi 2 đường dẫn (`dss/core/health_server.py:57-89`) | `reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:37` (container smoke, readiness ready); `reports/BO_KHUNG_DU_AN.md:165-168` | Đạt có bằng chứng |
+| AC-HN-06 | Container khởi động "healthy"; `/healthz` và `/readyz` trả 200 khi sẵn sàng | `docker compose ps`; gọi 2 đường dẫn (`dss/core/health_server.py:57-89`) | báo cáo nghiệm thu nội bộ 09/2026 (không công khai) (container smoke, readiness ready); `reports/BO_KHUNG_DU_AN.md:165-168` | Đạt có bằng chứng |
 
 > ✅ **ĐÃ CHỐT (21/11/2026): AC-HN-04 dùng mức 50 phiên trình duyệt đồng thời** (thí điểm 1 trường, PRD §2).
 > - Phải đo bằng phiên trình duyệt thật trên máy chủ sẽ dùng, trước khi bàn giao.
@@ -159,25 +159,25 @@ Bảng trên chỉ dùng ngưỡng ghi trong `evals/thresholds.json` và các b�
 4. **Tốc độ dự đoán lô 20K.** Các lần đo: 9.314,6/giây (`reports/production_readiness/DOCKER_CPU_ONLY_PYTORCH_OPTIMIZATION.md:363`),
    7.843,8/giây (`reports/production_readiness/FINAL_RELEASE_CANDIDATE.md:30`), 7.629,6/giây
    (`reports/production_readiness/TEST_RESULTS.md:40`), 7.274,5/giây (`reports/production_readiness/ABC_ONBOARDING_INTEGRATION.md:54`),
-   6.591/giây (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:225`), và **4.841,4/giây — không đạt**
+   6.591/giây (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)), và **4.841,4/giây — không đạt**
    (`reports/production_readiness/FINAL_INTEGRATION_ACCEPTANCE.md:58-60`). Một báo cáo khác ghi 2 lần đo
    không đạt (`reports/production_readiness/PHASE12A_MAIN_DRIFT_REVALIDATION.md:78`). → AC-HN-01 dùng
    **ngưỡng** "< 5 s, > 5.000/giây", không dùng một số đo nào.
 5. **Số thao tác đồng thời.** Một báo cáo ghi 50 đồng thời, p95 452 ms, 0 lỗi
-   (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:222`). Báo cáo trước đó ghi SLO p95 ≤ 500 ms
+   (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)). Báo cáo trước đó ghi SLO p95 ≤ 500 ms
    chỉ đạt đến **10** đồng thời và vượt ở **25** (`reports/production_readiness/WORKSTREAM_D_SCALE_RECOVERY.md:135-136`).
    → AC-HN-02 ghi theo báo cáo mới hơn. Cần chạy lại trên máy chủ thật.
-6. **Khoá đăng nhập.** Báo cáo thương mại ghi khoá chỉ nằm trong bộ nhớ, mất khi khởi động lại
-   (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:74`, `:338`). Báo cáo sau đó ghi đã chuyển sang
+6. **Khoá đăng nhập.** Báo cáo nghiệm thu nội bộ ghi khoá chỉ nằm trong bộ nhớ, mất khi khởi động lại
+   (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)). Báo cáo sau đó ghi đã chuyển sang
    lưu bền, dùng chung giữa các tiến trình (`reports/final_acceptance/C1_1_SECURITY_PRIVACY_HARDENING.md:76`),
    và có test "survives restart" (`tests/test_c1_production_mode_and_auth.py:167`). Báo cáo thương mại cũng
    ghi PBKDF2 200k, nhưng test hiện tại kiểm 600k (`tests/test_c1_production_mode_and_auth.py:130`).
    → Dùng theo code và test hiện tại.
 7. **RLS cho `rag_chunks` và `model_metrics`.** Báo cáo ghi "no policy"
-   (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:41`), nhưng migration có khai báo chính sách
+   (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)), nhưng migration có khai báo chính sách
    qua bảng cha (`dss/db/migrations/versions/cbae9b411ed5_row_level_security_tenant_isolation.py:60-62`).
    → AC-BM-06 để "Chưa có bằng chứng" cho tới khi kiểm trực tiếp trên PostgreSQL.
-8. **HTTPS.** Báo cáo thương mại ghi "No reverse proxy, TLS" (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:75`).
+8. **HTTPS.** Báo cáo nghiệm thu nội bộ ghi "No reverse proxy, TLS" (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)).
    Sau đó `deploy/standalone/` đã được thêm và chạy thử (`reports/BO_KHUNG_DU_AN.md:152-174`).
    → Báo cáo cũ đã lỗi thời ở điểm này.
 9. **Điện thoại.** Một báo cáo nói đã có lượt kiểm ở 390×844 (`reports/final_ui_functional_audit/RESPONSIVE_ACCESSIBILITY_REPORT.md:26-29`).

@@ -94,7 +94,7 @@ Menu của Admin: `dss/main.py:241-252`.
 | Lớp học: tạo lớp, nhập danh sách lớp CSV | Admin | `dss/tabs/classroom_tab.py:351-360`, `dss/tabs/classroom_tab.py:47-49` | Để sau | Thí điểm Stage 2/3 |
 | Khám phá — Xử lý dữ liệu | Admin | `dss/tabs/eda.py:233` | Để sau | Như dòng của giảng viên |
 | Học liệu của trường (Nạp & Quản lý, Duyệt Quiz, Dashboard phân tích) | Admin | `dss/main.py:434-435`, `dss/tabs/learning_explainer_tab.py:410` | Để sau | Đi cùng CMS/RAG |
-| Quản lý tri thức (RAG): tài liệu môn học, nguồn tham khảo, không gian tri thức, tải lên | Admin | `dss/tabs/knowledge_base.py:53`, `dss/tabs/knowledge_base.py:110-115` | Để sau | Kế hoạch học tập chạy được không cần RAG. Quy chế còn lưu ở JSON cục bộ, chưa có giao diện duyệt (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:70`) |
+| Quản lý tri thức (RAG): tài liệu môn học, nguồn tham khảo, không gian tri thức, tải lên | Admin | `dss/tabs/knowledge_base.py:53`, `dss/tabs/knowledge_base.py:110-115` | Để sau | Kế hoạch học tập chạy được không cần RAG. Quy chế còn lưu ở JSON cục bộ, chưa có giao diện duyệt (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)) |
 | Cấu hình AI (nhà cung cấp, kiểm tra kết nối) | Admin | `dss/tabs/ai_advisor.py:1823` | **Bắt buộc (đã đổi 21/11)** | MVP bật LLM trả phí (§6), nên Admin cần chỗ nhập khoá API và kiểm tra kết nối |
 | Trợ lý AI (Admin xem tư vấn) | Admin | `dss/tabs/ai_advisor.py:457` | Để sau | Người tư vấn chính là giảng viên/CVHT |
 | Chương trình và cấp phát (công bố số liệu tổng hợp) | Admin | `dss/tabs/programs_tab.py:184-190` | Để sau | Thí điểm Stage 3 |

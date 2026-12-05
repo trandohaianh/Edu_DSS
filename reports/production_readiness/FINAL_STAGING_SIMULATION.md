@@ -6,7 +6,7 @@
 |---|---|
 | Base | `closure/workstream-d-scale-recovery` @ `7679f97` (linear descendant, no merge needed — confirmed via `git merge-base --is-ancestor`) |
 | Branch | `integration/final-staging-candidate` |
-| Worktree | `D:/KLTN/edudss-final-staging` |
+| Worktree | `<worktree tạm>` |
 
 ## 1. What this stage actually is
 

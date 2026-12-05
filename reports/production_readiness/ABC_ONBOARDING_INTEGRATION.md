@@ -17,7 +17,7 @@ directly from `a3e8d82` — a fresh-verification checkpoint, not a merge.
 | | |
 |---|---|
 | Branch | `integration/abc-onboarding` |
-| Worktree | `D:/KLTN/edudss-abc-onboarding` |
+| Worktree | `<worktree tạm>` |
 | Base | `a3e8d82` |
 
 ## 3. Database

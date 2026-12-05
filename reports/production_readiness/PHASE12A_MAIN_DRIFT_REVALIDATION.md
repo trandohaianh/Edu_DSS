@@ -21,7 +21,7 @@ No drift overlap with `run_dss.py`, `dss/core/models.py`, `dss/services/llm_gate
 
 ## Reconciliation
 
-New branch/worktree: `integration/observability-12a-revalidated` / `D:\KLTN\edudss-observability-revalidated`, created at exactly `4a9d576`. Cherry-picked accepted source/test commits `9fdd991` -> `a4cf76a` and `f949325` -> `f7079c9`. The old `51aca74` commit was a report-only commit and was not blindly cherry-picked. A new revalidation report records this gate.
+New branch/worktree: `integration/observability-12a-revalidated` / `<worktree tạm>`, created at exactly `4a9d576`. Cherry-picked accepted source/test commits `9fdd991` -> `a4cf76a` and `f949325` -> `f7079c9`. The old `51aca74` commit was a report-only commit and was not blindly cherry-picked. A new revalidation report records this gate.
 
 Functional revalidation commit: `62263448fd9c223f52ac3bbf38d8c0f2764e2ad5` (includes the minimal DB-password redaction fix and its test). The branch tip may include a later report-only commit containing the final Docker evidence; the functional tree remains the one tested here.
 

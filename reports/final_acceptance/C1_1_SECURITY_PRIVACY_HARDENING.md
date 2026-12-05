@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Worktree | `D:\KLTN\edudss-final-candidate-v2` |
+| Worktree | `<worktree tạm>` |
 | Branch | `fix/ml-correctness` |
 | Starting HEAD | `e2241bfd7a1e4f7363047230eddf68e68cb802e7` |
 | Ending HEAD | `e2241bfd7a1e4f7363047230eddf68e68cb802e7` (no commit, merge or push; all changes are uncommitted working-tree edits) |
@@ -28,7 +28,7 @@
 | `TLS_CONFIG` | **CONFIGURATION_IMPLEMENTED**. Exercised locally with Caddy's internal CA: TLS 1.3, HTTP→HTTPS 308, HSTS, CSP and other headers present. |
 | `LIVE_TLS_VERIFIED` | **NO**. No public domain or DNS here, so no public ACME certificate has been issued. |
 | `SECRET_SCAN` | **PASS**. Worktree pattern scan 0 findings; `tools/security_scan.py` PASS; history and index 0 key-pattern matches. |
-| `KEY_ROTATION_REQUIRED` | **YES**. The OpenAI/Gemini/Groq keys exposed earlier (in the `D:\KLTN\code` worktree) must still be rotated by the owner. |
+| `KEY_ROTATION_REQUIRED` | **YES**. The OpenAI/Gemini/Groq keys exposed earlier (in the `<thư mục repo>` worktree) must still be rotated by the owner. |
 
 ---
 
@@ -117,7 +117,7 @@ Owner decision required before any distribution of the repository or its history
 | Location | Classification | Action |
 |---|---|---|
 | `reports/production_readiness/METRICS_THESIS_VS_CURRENT.md`, `FINAL_LIVE_SIMULATION_RESULT.md`, `FINAL_REALISTIC_STAGING_SIMULATION.md` | THESIS_HISTORICAL_RESULT / INTERNAL_TEST_EVIDENCE | Not rewritten. An addendum was **appended** to `METRICS_THESIS_VS_CURRENT.md`: synthetic `sample_data_v1`, 132 training rows, leaky `xep_loai` feature, not a commercial claim, plus safe wording. |
-| `reports/ml_correctness/{baseline,after}_metrics.txt`, `REPORT.md`, `COMMERCIAL_RELEASE_READINESS.md` | INTERNAL_TEST_EVIDENCE (already labelled synthetic) | unchanged |
+| `reports/ml_correctness/{baseline,after}_metrics.txt`, `REPORT.md`, báo cáo nghiệm thu nội bộ (không công khai) | INTERNAL_TEST_EVIDENCE (already labelled synthetic) | unchanged |
 | `ui_reference/`, `EduDSS_UI_Reference_Kit/` ("Độ chính xác mô hình 0.875" mock) | DEMO_RESULT (design mock) | excluded from the image |
 | Thesis `.docx` in repo root (user-owned, untracked) | THESIS_HISTORICAL_RESULT | untouched |
 | **Runtime UI**: lecturer home + Dashboard metric card | was effectively a COMMERCIAL_CLAIM: R² rendered as "99.29%" under "Độ chính xác mô hình hiện tại" | **Fixed.** Label "R² (tập kiểm tra)", value `0.993`, caption "Đo trên dữ liệu MÔ PHỎNG — không phải độ chính xác đã kiểm chứng trên sinh viên thật" (or "chưa phải kiểm định độc lập" for uploaded data). |

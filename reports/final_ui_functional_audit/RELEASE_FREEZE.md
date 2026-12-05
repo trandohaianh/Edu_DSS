@@ -354,7 +354,7 @@ non-E2E and E2E paths were proven, not just asserted, to leave the real store un
 
 ## Environment
 
-- **Python:** 3.12.4 (project virtualenv: `d:/KLTN/code/.venv`)
+- **Python:** 3.12.4 (project virtualenv: `<venv của dự án>`)
 - **Canonical dependency manifest:** `app/requirements.txt` (the only file kept up to date;
   `app/dss/requirements.txt` is explicitly marked as a legacy duplicate pointing back to this one)
 - **Key dependency versions** (from `app/requirements.txt`):

@@ -9,7 +9,7 @@ Status legend: **VERIFIED**, **PROJECTED** (documented, not load-tested),
 |---|---|
 | Base | `integration/abc-onboarding` @ `44dd46c` |
 | Branch | `closure/workstream-d-scale-recovery` |
-| Worktree | `D:/KLTN/edudss-closure-d` |
+| Worktree | `<worktree tạm>` |
 
 **This stage must not confuse registered users with concurrent users.**
 Every number below is either a count of REGISTERED test data (students

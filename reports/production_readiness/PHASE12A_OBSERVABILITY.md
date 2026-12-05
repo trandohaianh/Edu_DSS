@@ -1,6 +1,6 @@
 # Phase 12A observability and monitoring
 
-Base: `291dcef665a747d30c72513ea8cd7271fe9dcb23`. Branch/worktree: `observability-hardening` / `D:\KLTN\edudss-observability`. This branch does not modify Docker, dependency manifests, migrations, database models, RLS or persistence architecture.
+Base: `291dcef665a747d30c72513ea8cd7271fe9dcb23`. Branch/worktree: `observability-hardening` / `<worktree tạm>`. This branch does not modify Docker, dependency manifests, migrations, database models, RLS or persistence architecture.
 
 | Capability | Before | Implementation | Files | Tests | Security/privacy impact | Remaining limitation |
 |---|---|---|---|---|---|---|

@@ -60,8 +60,8 @@ So app/container restart does not lose those files.
 Use Task Scheduler to run:
 
 ```powershell
-robocopy "D:\KLTN\code\uploads" "D:\KLTN\backups\uploads" /MIR /R:2 /W:5
-robocopy "D:\KLTN\code\data_warehouse" "D:\KLTN\backups\data_warehouse" /MIR /R:2 /W:5
+robocopy "<thư mục repo>\uploads" "<thư mục sao lưu>\uploads" /MIR /R:2 /W:5
+robocopy "<thư mục repo>\data_warehouse" "<thư mục sao lưu>\data_warehouse" /MIR /R:2 /W:5
 ```
 
 ## 6) Optional: run `5.py` instead of `main.py`

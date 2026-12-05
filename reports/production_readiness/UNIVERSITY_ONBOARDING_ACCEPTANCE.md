@@ -9,7 +9,7 @@ mechanics standing in for a live third-party system).
 |---|---|
 | Base | `integration/ab-cpu-c` @ `80fa3df` |
 | Branch | `closure/university-onboarding` |
-| Worktree | `D:/KLTN/edudss-university-onboarding` |
+| Worktree | `<worktree tạm>` |
 
 ## 2. Design: one codebase, configuration-driven onboarding
 

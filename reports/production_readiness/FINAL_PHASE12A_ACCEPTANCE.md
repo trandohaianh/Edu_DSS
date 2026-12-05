@@ -15,7 +15,7 @@ This report is a separate documentation commit after the verified merge. The fin
 
 ## Verification from the committed merge
 
-A fresh detached worktree at `D:\KLTN\edudss-observability-merged-fresh` was created from the exact merge commit. No source or tests were copied from another worktree. An ignored `.venv` junction supplied the existing E2E fixture's hard-coded interpreter path. A temporary AppTest data directory was created only in this fresh worktree. Neither is required application source. `compileall dss tests run_dss.py`, test discovery (614 tests), and `git diff --check HEAD^ HEAD` passed. Importing the security, observability, health, RAG, and vector modules passed. Direct import of `run_dss.py` outside Streamlit raised a session-state error; the supported Streamlit entry point passed AppTest with 0 exceptions and 0 errors, and the running application returned HTTP 200 and `/_stcore/health` = `ok`.
+A fresh detached worktree at `<worktree tạm>` was created from the exact merge commit. No source or tests were copied from another worktree. An ignored `.venv` junction supplied the existing E2E fixture's hard-coded interpreter path. A temporary AppTest data directory was created only in this fresh worktree. Neither is required application source. `compileall dss tests run_dss.py`, test discovery (614 tests), and `git diff --check HEAD^ HEAD` passed. Importing the security, observability, health, RAG, and vector modules passed. Direct import of `run_dss.py` outside Streamlit raised a session-state error; the supported Streamlit entry point passed AppTest with 0 exceptions and 0 errors, and the running application returned HTTP 200 and `/_stcore/health` = `ok`.
 
 | Gate | Post-merge result |
 |---|---|

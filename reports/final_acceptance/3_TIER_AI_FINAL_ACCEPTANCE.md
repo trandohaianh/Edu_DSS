@@ -13,7 +13,7 @@ Current HEAD: e2241bfd7a1e4f7363047230eddf68e68cb802e7
 Test command:
 
 ```bash
-D:/KLTN/edudss-final-candidate-v2/.venv/Scripts/python.exe -m pytest app/tests -x -q
+<worktree tạm>/.venv/Scripts/python.exe -m pytest app/tests -x -q
 ```
 
 Verified result:
@@ -111,7 +111,7 @@ This behavior is important for:
 
 3_TIER_AI_STATUS = COMPLETE does not automatically imply:
 
-- COMMERCIAL_RELEASE_READY = YES
+- PRODUCTION_RELEASE_READY = YES
 - 50K_CONCURRENT_USERS = VERIFIED
 - <1.5S_LATENCY = VERIFIED
 - HOSTED_GITHUB_ACTIONS = VERIFIED

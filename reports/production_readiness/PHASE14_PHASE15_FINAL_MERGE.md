@@ -43,7 +43,7 @@ installation; the completed image and its runtime were then verified.
 
 ## Fresh detached checkout
 
-Fresh worktree: `D:\KLTN\edudss-phase1415-main-fresh`
+Fresh worktree: `<worktree tạm>`
 
 - Python imports: PASS
 - Pytest discovery: 662 tests

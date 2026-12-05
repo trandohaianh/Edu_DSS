@@ -1,6 +1,6 @@
 # Xác minh và sửa lỗi độ chính xác EduDSS (ML + tầng AI dùng kết quả ML)
 
-- Repo: `D:\KLTN\edudss-final-candidate-v2` (worktree), nhánh `fix/ml-correctness`, tạo từ `integration/final-candidate-v2` tại commit `72877d1`.
+- Repo: `<worktree tạm>` (worktree), nhánh `fix/ml-correctness`, tạo từ `integration/final-candidate-v2` tại commit `72877d1`.
 - Không push, không merge, không sửa `main`.
 - Toàn bộ lệnh chạy với `LOKY_MAX_CPU_COUNT=2 OMP_NUM_THREADS=2`, không đặt `DATABASE_URL`/`PGVECTOR_URL`, không đụng Docker/PostgreSQL của giả lập 72h. Không phát hiện dấu hiệu ảnh hưởng tới giả lập trong suốt quá trình làm việc.
 
@@ -185,7 +185,7 @@ Khi thêm `legacy_knowledge_seed.py`, lần đầu tôi đổi **cả** `status`
 
 ## 10. FINAL REMEDIATION PASS (đợt 2 — đọc lập review, 2026-09)
 
-Nhánh/worktree **không đổi**: `fix/ml-correctness` trong `D:\KLTN\edudss-final-candidate-v2`, tạo từ `integration/final-candidate-v2`. Không tạo nhánh mới, không push, không merge, không đụng vào worktree/DB/container/cổng của giả lập 72h (`D:\KLTN\edudss-72h-simulation`) hay `edudss-closure-*`. Xác nhận bằng `docker ps` (chỉ đọc) trong Mục 10.7: 7 container đang chạy thật, không container/tiến trình nào bị dừng/sửa trong toàn bộ phiên này.
+Nhánh/worktree **không đổi**: `fix/ml-correctness` trong `<worktree tạm>`, tạo từ `integration/final-candidate-v2`. Không tạo nhánh mới, không push, không merge, không đụng vào worktree/DB/container/cổng của giả lập 72h (`<worktree tạm>`) hay `edudss-closure-*`. Xác nhận bằng `docker ps` (chỉ đọc) trong Mục 10.7: 7 container đang chạy thật, không container/tiến trình nào bị dừng/sửa trong toàn bộ phiên này.
 
 Quy ước nhãn trạng thái dùng ĐÚNG như yêu cầu: `IMPLEMENTED_AND_TESTED`, `IMPLEMENTED_NOT_RUNTIME_VERIFIED`, `EVALUATED_NO_CHANGE`, `DEFERRED`, `BLOCKED_BY_RUNNING_SIMULATION`. Không dùng "VERIFIED" cho bất kỳ thứ gì liên quan PostgreSQL thật nếu chưa thực sự chạy trên DB thật.
 
@@ -314,9 +314,9 @@ Chạy `pytest tests -q --ignore=tests/e2e --ignore=tests/load -rs` (full run, k
 **Trạng thái: `IMPLEMENTED_AND_TESTED`**
 
 ```
-cd D:/KLTN/edudss-final-candidate-v2/app
+cd <worktree tạm>/app
 env -u DATABASE_URL -u PGVECTOR_URL LOKY_MAX_CPU_COUNT=2 OMP_NUM_THREADS=2 PYTHONIOENCODING=utf-8 \
-  d:/KLTN/code/.venv/Scripts/python.exe -m pytest tests -q --ignore=tests/e2e --ignore=tests/load -rs
+  <venv của dự án>/Scripts/python.exe -m pytest tests -q --ignore=tests/e2e --ignore=tests/load -rs
 ```
 Kết quả: **711 passed, 158 skipped, 0 failed** (220.41s). Mốc trước đợt remediation này: 691 passed, 158 skipped, 0 failed (sau NHÓM F đợt 1) — tăng đúng 20 test mới (3 Mục 1 + 4 Mục 2 + 7 Mục 3 + 1 Mục 4 + 5 Mục 5 = 20). Không test nào bị sửa nội dung trong đợt này (chỉ thêm mới); không test nào chuyển từ pass sang fail/skip.
 

@@ -18,7 +18,7 @@ below was re-run from the merge commit itself, not reused from the candidate bra
 
 ## Verification from the committed merge
 
-A fresh detached worktree at `D:\KLTN\edudss-phase1c-merge-fresh` was created from the exact
+A fresh detached worktree at `<worktree tạm>` was created from the exact
 merge commit (`git rev-parse HEAD` confirmed `364bb17`). An ignored `.venv` junction supplied
 the shared interpreter. All module imports (`dss.db.models`, all four new repositories,
 `auth_service`, `token_tracker`, `admin_ai_config`, `warehouse`, `persistence_config`)
@@ -117,7 +117,7 @@ merge commit `364bb17`.
 
 ## Fresh checkout
 
-Detached worktree `D:\KLTN\edudss-phase1c-merge-fresh` from `364bb17`: imports clean, 650
+Detached worktree `<worktree tạm>` from `364bb17`: imports clean, 650
 tests discovered, Alembic zero-to-head clean, app startup HTTP 200 on `/`/health/host-config,
 non-E2E suite 610 passed/1 skipped (matches the working checkout). No required source exists
 only as an untracked file.
@@ -132,7 +132,7 @@ check via the non-superuser app role, `pgvector` extension present, and all four
 runtime flows (create/authenticate user, activity log, admin AI config, AI token usage)
 re-proven from inside the running container. No backup/recovery tooling was touched — that
 remains the separate `reliability/phase13-backup-recovery` effort, confirmed untouched
-(`D:/KLTN/edudss-backup-recovery` worktree unaffected by this merge).
+(`<worktree tạm>` worktree unaffected by this merge).
 
 ## Remaining state (carried forward unchanged from the accepted candidate)
 

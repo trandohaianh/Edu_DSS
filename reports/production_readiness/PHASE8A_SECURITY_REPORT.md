@@ -13,7 +13,7 @@
 | Introduced by commit | **`daf14a7`** added the import (`git log -S 'from dss.core.logging_config import get_logger' -- app/dss/core/warehouse.py`). `git log --all -- app/dss/core/logging_config.py` shows no committed version in available history. Phase 8A did not introduce the import. |
 | Present in `daf14a7`? | **NO** (`git ls-tree` has no file) |
 | Required before Phase 8A? | **YES**. The same startup import chain exists in `daf14a7`. |
-| Location found | Original `D:\KLTN\code\app\dss\core\logging_config.py` exists only as an untracked file. It was not copied or edited. |
+| Location found | Original `<thư mục repo>\app\dss\core\logging_config.py` exists only as an untracked file. It was not copied or edited. |
 | Correct resolution | Commit the actual application logging module as part of its owning application work, then integrate that committed change with Phase 8A and rerun startup/regression. Do not copy uncommitted main-worktree content into this branch. |
 
 ### Regression and startup evidence
@@ -44,7 +44,7 @@ The security cases cover traversal and dangerous names, invalid extension/MIME, 
 
 No conflicts were resolved or merged. The currently committed `main` ref remains `daf14a7`, so the expected conflicts concern later integration with uncommitted Phase 1B application work.
 
-Base: `daf14a7` (committed Phase 1 PostgreSQL foundation). Branch: `security-hardening`; worktree: `D:\KLTN\edudss-security`. No Phase 1 database files were edited or merged.
+Base: `daf14a7` (committed Phase 1 PostgreSQL foundation). Branch: `security-hardening`; worktree: `<worktree tạm>`. No Phase 1 database files were edited or merged.
 
 ## Findings and changes
 

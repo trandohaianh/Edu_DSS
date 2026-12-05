@@ -1,6 +1,6 @@
 # Post-72h Simulation Acceptance
 
-**Source of truth:** `D:\KLTN\edudss-72h-simulation\REAL_MOODLE_CMS_72H_SIMULATION_REPORT.md`, `REAL_MOODLE_CMS_72H_METRICS.csv` (818 rows), `REAL_MOODLE_CMS_72H_INCIDENTS.csv` (8 rows), `REAL_MOODLE_CMS_72H_INTEGRITY.csv` (13 checkpoints) — all read directly from the simulation worktree, none regenerated or inferred, none modified.
+**Source of truth:** `<worktree tạm>\REAL_MOODLE_CMS_72H_SIMULATION_REPORT.md`, `REAL_MOODLE_CMS_72H_METRICS.csv` (818 rows), `REAL_MOODLE_CMS_72H_INCIDENTS.csv` (8 rows), `REAL_MOODLE_CMS_72H_INTEGRITY.csv` (13 checkpoints) — all read directly from the simulation worktree, none regenerated or inferred, none modified.
 
 **Explicit compliance with the instruction not to infer status from container uptime:** `docker ps` shows the simulation containers still `Up 3 days`+ at the time of this check — that fact was **deliberately not used** to conclude anything. The verdict below comes entirely from the report/CSV artifacts, which record a clean, checkpoint-driven shutdown (`SIMULATION_DURATION_REACHED` fired on schedule) — the containers being left running afterward is a separate, later operational fact, not evidence of completion by itself.
 

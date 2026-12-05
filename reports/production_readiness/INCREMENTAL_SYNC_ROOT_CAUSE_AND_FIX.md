@@ -8,7 +8,7 @@ The 72h simulation's periodic incremental sync hit its 600s timeout on 25/25 sch
 
 ### 1. Simulator-tooling limitation (category K: "simulator-side delay") — not an EduDSS bug
 
-Read directly from `D:\KLTN\edudss-72h-simulation\simulation\lms_cms_proxy.py` (frozen 72h evidence, read-only, not modified): its own `_paginate()` function's docstring states plainly that pagination walks the full ID list "until next_page is null **REGARDLESS of page_size**" — i.e. this ad-hoc translation proxy, built only to bridge EduDSS's expected wire protocol to the real Moodle/Directus REST APIs for that one 72-hour exercise, **never implements server-side `updated_since` filtering at all**. Every "incremental" request to it returns the full dataset, paginated.
+Read directly from `<worktree tạm>\simulation\lms_cms_proxy.py` (frozen 72h evidence, read-only, not modified): its own `_paginate()` function's docstring states plainly that pagination walks the full ID list "until next_page is null **REGARDLESS of page_size**" — i.e. this ad-hoc translation proxy, built only to bridge EduDSS's expected wire protocol to the real Moodle/Directus REST APIs for that one 72-hour exercise, **never implements server-side `updated_since` filtering at all**. Every "incremental" request to it returns the full dataset, paginated.
 
 This is confirmed **not** an EduDSS defect by cross-checking EduDSS's own, shipped, regularly-tested simulator (`simulator/lms_cms_simulator.py`, used by the real test suite) — which **does** correctly filter server-side:
 ```python

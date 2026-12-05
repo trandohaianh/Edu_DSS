@@ -1,7 +1,7 @@
     bst.update(dtrain, iteration=i, fobj=obj)
 
 tests/test_xgboost_gridsearch_when_safe.py::test_xgboost_uses_gridsearch_when_enough_minority_samples
-  D:\KLTN\code\.venv\Lib\site-packages\xgboost\training.py:199: UserWarning: [20:34:06] WARNING: C:\actions-runner\_work\xgboost\xgboost\src\learner.cc:790: 
+  <venv của dự án>\Lib\site-packages\xgboost\training.py:199: UserWarning: [20:34:06] WARNING: C:\actions-runner\_work\xgboost\xgboost\src\learner.cc:790: 
   Parameters: { "use_label_encoder" } are not used.
   
     bst.update(dtrain, iteration=i, fobj=obj)

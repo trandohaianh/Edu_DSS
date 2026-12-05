@@ -204,6 +204,6 @@ hành ghi **NOT_VERIFIED**, chưa có máy staging hay production (`docs/operati
 | Docstring `dss/services/auth_service.py:27-28`: "KHÔNG phải SSO/OAuth thật" | Đã có đăng nhập Google OIDC (`dss/services/google_signin.py`) | Chưa sửa (ngoài phạm vi đợt này) |
 | Alembic head ví dụ `9f3a1c7d2e46` (`docs/operations/RELEASE_PROCESS.md:17`) | Head thật là `7b9e2c4f1a30`. Code đọc head trực tiếp từ đồ thị migration, không cố định (`dss/db/schema_contract.py:28-44`) | Chỉ ghi nhận, chưa sửa file đó |
 | Runbook sao lưu: Alembic `797f72d1c666`, 27 bảng (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:8-9`) | 11 migration, head `7b9e2c4f1a30`, 54 bảng | Chỉ ghi nhận |
-| "9 revisions, RLS FORCE on 34 tables", đề xuất thêm RLS cho `rag_chunks` và `model_metrics` (`reports/final_acceptance/COMMERCIAL_RELEASE_READINESS.md:63`) | 10 revision; RLS trên 50 bảng; `rag_chunks` và `model_metrics` đã có RLS từ `cbae9b411ed5_…py:60-63` | Xem [SCHEMA.md](../database/SCHEMA.md) mục 5 |
+| "9 revisions, RLS FORCE on 34 tables", đề xuất thêm RLS cho `rag_chunks` và `model_metrics` (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)) | 10 revision; RLS trên 50 bảng; `rag_chunks` và `model_metrics` đã có RLS từ `cbae9b411ed5_…py:60-63` | Xem [SCHEMA.md](../database/SCHEMA.md) mục 5 |
 | Thư mục Flask `web-app/` (`docs/planning/TODO.md:11-18`) | Không có thư mục này; UI là Streamlit trong `dss/` | Đã thêm dòng cảnh báo lỗi thời |
 | File `1.1.1.py` (`docs/planning/TODO_progress.md:1,27`) | Không có file này; điểm vào là `run_dss.py` → `dss/main.py` | Đã thêm dòng cảnh báo lỗi thời |

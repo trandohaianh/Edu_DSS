@@ -32,7 +32,7 @@ on its own branch, rather than performing a needless merge operation.
 | | |
 |---|---|
 | Branch | `integration/ab-cpu-c` |
-| Worktree | `D:/KLTN/edudss-integration-ab-cpu-c` |
+| Worktree | `<worktree tạm>` |
 | Base (created from) | `d1b17a4` |
 | Final commit (this stage) | see §9 |
 
