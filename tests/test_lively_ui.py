@@ -1,4 +1,4 @@
-"""Giao diện "sinh động" (02/12/2026), cùng phong cách bản SaaS: ô KPI có icon + dải màu, thẻ hiện dần,
+"""Giao diện "sinh động" (02/12/2026): ô KPI có icon + dải màu, thẻ hiện dần,
 nổi nhẹ khi rê chuột, tiêu đề trang có vạch gradient, nền có vầng màu nhạt, mục menu đang mở tô gradient,
 trạng thái trống có hình minh hoạ; tắt mọi chuyển động khi người dùng bật "giảm chuyển động".
 Tiêu đề trang/khu vực/thẻ là cụm danh từ ngắn.
