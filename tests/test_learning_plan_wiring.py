@@ -7,8 +7,10 @@ dùng report_service.build_demo_study_plan() (heuristic đơn giản), kể cả
 provider AI thật đã sẵn sàng.
 
 Test này khoá lại 2 việc:
-1. ai_advisor.py giờ THẬT SỰ gọi learning_plan_generator.generate_plan() (không
-   chỉ import rồi để đó) — quét mã nguồn trực tiếp, không phụ thuộc UI render.
+1. Tab Tư vấn AI THẬT SỰ gọi learning_plan_generator.generate_plan() khi bấm "Tạo Kế hoạch Học tập" với provider
+   AI thật (không chỉ import rồi để đó), checklist tuần dựng từ chính kế hoạch đó, và nhánh này KHÔNG rơi về
+   _build_demo_study_plan(); bộ dựng demo chỉ chạy ở nhánh Demo người dùng đã xác nhận. Chạy tab thật bằng
+   AppTest (tests/fixtures/ai_advisor_app.py) với spy trên hai hàm này.
 2. Bộ chuyển đổi `_week_plan_from_structured_plan()` cho ra đúng hình dạng
    week_plan mà checklist/lưu/xuất đã dùng, và bằng chứng (evidence/reason) là
    TÍNH TỪ ĐÚNG plan trả về — không bịa.
@@ -16,38 +18,85 @@ Test này khoá lại 2 việc:
 
 from __future__ import annotations
 
-import inspect
+import dataclasses
+from types import SimpleNamespace
 
-from dss.services.learning_plan import learning_plan_generator
+import pytest
+
+from dss.services import privacy_service
+from dss.services.learning_plan import LearningPlanGenerator, learning_plan_generator
 from dss.services.learning_profile import StudentLearningProfile
 from dss.tabs import ai_advisor
+from tests.fixtures.ai_advisor_app import LOGGED_IN_STUDENT, advisor_session, rendered_texts
+
+MARK_TOPIC = "Chủ đề ưu tiên lấy từ kế hoạch có cấu trúc"
+MARK_EVIDENCE = "Bằng chứng lấy từ kế hoạch có cấu trúc"
+AI_PLAN_TEXT = "Kế hoạch tư vấn do AI viết."
 
 
-def test_ai_advisor_actually_calls_generate_plan_not_just_imports_it():
-    """Regression cho chính lỗi đã audit: import tồn tại nhưng không có điểm gọi.
-    Quét SOURCE của module (không phải chỉ __all__/globals) để bắt đúng trường
-    hợp 'imported but never called'."""
-    source = inspect.getsource(ai_advisor)
-    assert "learning_plan_generator.generate_plan(" in source, (
-        "learning_plan_generator được import nhưng KHÔNG có điểm gọi .generate_plan() "
-        "nào trong ai_advisor.py — đây chính xác là lỗi FUNC-PLAN-001 đã audit."
-    )
+@pytest.fixture()
+def plan_spies(monkeypatch):
+    """Spy trên generate_plan (vẫn chạy hàm thật, chỉ đánh dấu chủ đề/bằng chứng để truy vết trên giao diện) và
+    trên bộ dựng kế hoạch demo."""
+    spies = SimpleNamespace(generate_calls=[], demo_calls=[])
+    real_generate = LearningPlanGenerator.generate_plan
+    real_demo = ai_advisor._build_demo_study_plan
+
+    def spy_generate(self, profile, *args, **kwargs):
+        spies.generate_calls.append(profile)
+        plan = real_generate(self, profile, *args, **kwargs)
+        return dataclasses.replace(plan, priority_topics=[MARK_TOPIC], evidence_used=[MARK_EVIDENCE])
+
+    def spy_demo(*args, **kwargs):
+        spies.demo_calls.append(args)
+        return real_demo(*args, **kwargs)
+
+    monkeypatch.setattr(LearningPlanGenerator, "generate_plan", spy_generate)
+    monkeypatch.setattr(ai_advisor, "_build_demo_study_plan", spy_demo)
+    return spies
 
 
-def test_ai_advisor_no_longer_uses_demo_builder_for_the_real_provider_weekly_plan():
-    """Nhánh provider AI THẬT (sau khi plan_stream đã sinh xong) không còn gọi
-    lại _build_demo_study_plan() để lấy week_plan — chỉ 3 nhánh Demo tường minh
-    còn dùng nó: (1) nút "Tạo kế hoạch nhanh (Demo)" riêng, (2) hộp thoại xác
-    nhận khi AI chưa sẵn sàng (nút chính, nhánh demo), (3) tiếp tục hội thoại
-    chat sau khi đã ở chế độ mô phỏng."""
-    source = inspect.getsource(ai_advisor)
-    # "(\n" (không phải "()") để chỉ đếm LỜI GỌI thật (nhiều dòng tham số), loại
-    # trừ chuỗi tên hàm xuất hiện trong comment/docstring giải thích.
-    demo_builder_call_count = source.count("_build_demo_study_plan(\n")
-    assert demo_builder_call_count == 3, (
-        f"Kỳ vọng đúng 3 điểm gọi _build_demo_study_plan còn lại (3 nhánh Demo tường minh), "
-        f"tìm thấy {demo_builder_call_count} — kiểm tra lại nhánh provider AI thật có lỡ gọi lại không."
-    )
+def test_real_provider_plan_is_built_by_generate_plan_for_the_logged_in_student(plan_spies):
+    """Regression cho chính lỗi đã audit: import tồn tại nhưng không có điểm gọi."""
+    with advisor_session(plan_provider_ready=True, answer=AI_PLAN_TEXT) as harness:
+        at = harness.click_generate_plan()
+        gateway_calls = list(harness.gateway_calls)
+    texts = rendered_texts(at)
+    assert not any("Chưa tạo được kế hoạch học tập" in t for t in texts)
+
+    assert len(plan_spies.generate_calls) == 1, "Nhánh provider thật phải gọi learning_plan_generator.generate_plan"
+    profile = plan_spies.generate_calls[0]
+    assert isinstance(profile, StudentLearningProfile)
+    assert profile.student_pseudonym == privacy_service.generate_pseudonym(LOGGED_IN_STUDENT)
+
+    labels = [cb.label for cb in at.checkbox]
+    assert len(labels) == 4 and all(MARK_TOPIC in label for label in labels), labels
+    assert any(MARK_EVIDENCE in t for t in texts), "Bằng chứng của kế hoạch có cấu trúc phải được hiển thị"
+    # Văn bản tư vấn tự do vẫn do LLM (qua Gateway) sinh ra.
+    assert [c["request_type"] for c in gateway_calls] == ["advisor_plan"]
+    assert AI_PLAN_TEXT in texts
+
+
+def test_real_provider_plan_never_falls_back_to_demo_builder(plan_spies):
+    with advisor_session(plan_provider_ready=True, answer=AI_PLAN_TEXT) as harness:
+        at = harness.click_generate_plan()
+    assert plan_spies.demo_calls == []
+    assert not any("Chế độ mô phỏng" in t for t in rendered_texts(at))
+
+
+def test_demo_builder_runs_only_after_user_confirms_demo_mode(plan_spies):
+    """Nhánh Demo tường minh (nút chính khi AI chưa sẵn sàng) vẫn dùng _build_demo_study_plan — nhưng CHỈ sau khi
+    người dùng bấm xác nhận, và không gọi LLM hay generate_plan."""
+    with advisor_session(plan_provider_ready=False) as harness:
+        at = harness.click_generate_plan()
+        assert plan_spies.demo_calls == [], "Chưa xác nhận thì không được tự rơi vào Demo"
+        assert any("AI trực tuyến hiện chưa sẵn sàng" in t for t in rendered_texts(at))
+        at.button(key="confirm_demo_mode").click().run()
+        assert not at.exception
+        assert harness.gateway_calls == []
+    assert len(plan_spies.demo_calls) == 1
+    assert any("Kế hoạch học tập (Chế độ mô phỏng)" in t for t in rendered_texts(at))
+    assert plan_spies.generate_calls == []
 
 
 def _fake_profile(pseudonym="stu_test", quiz_avg=4.0, assignment_avg=5.0, accuracy=0.5):

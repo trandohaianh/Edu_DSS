@@ -3,11 +3,11 @@ có), KHÔNG BAO GIỜ đọc thẳng cột target thật (diem_ky_sau) rồi g�
 và "tiến bộ" phải so sánh CÙNG THANG điểm với kỳ trước, không lệch thang 10/4.
 
 Dùng warehouse THẬT (tmp_path, không mock) — đúng phong cách test_model_registry.py.
+Hai test cuối chạy tab Tư vấn AI thật (AppTest) để kiểm điểm số và ghi chú tiến bộ HIỂN THỊ cho sinh viên.
 """
 
 from __future__ import annotations
 
-import inspect
 import warnings
 
 import pandas as pd
@@ -19,6 +19,7 @@ from dss.core.data_helpers import generate_data
 from dss.core.trainers import RegressionTrainer
 from dss.services.model_service import compute_progress_note, predict_for_student
 from dss.tabs import ai_advisor
+from tests.fixtures.ai_advisor_app import advisor_session, sample_students
 
 
 # ---------------------------------------------------------------------------
@@ -122,24 +123,43 @@ def test_k4_sample_data_improvement_rate_not_near_100_percent():
 
 
 # ---------------------------------------------------------------------------
-# Kiểm tra ai_advisor.py THẬT SỰ gọi các hàm trên (không chỉ import rồi bỏ đó)
+# Tab Tư vấn AI THẬT SỰ dùng các hàm trên khi hiển thị (chạy tab thật bằng AppTest,
+# tests/fixtures/ai_advisor_app.py) — không chỉ import rồi bỏ đó.
 # ---------------------------------------------------------------------------
-def test_ai_advisor_does_not_read_target_column_directly_as_prediction():
-    source = inspect.getsource(ai_advisor)
-    assert "predicted_gpa_llm = student_data_llm_row.get(gpa_col_llm, 0.0)" not in source, (
-        "ai_advisor.py vẫn đọc thẳng cột dữ liệu (có thể là target thật) làm "
-        "\"điểm dự đoán\" thay vì gọi predict_for_student() qua mô hình Production."
-    )
-    assert "predict_for_student(" in source
+def test_ai_advisor_shows_observed_score_not_target_column_when_no_production_model():
+    """Chưa có mô hình Production (wh=None): tab hiển thị điểm HIỆN TẠI của SV1 (diem_ky_nay = 6.0), gắn nhãn
+    "chưa có dự báo" — KHÔNG hiển thị target thật diem_ky_sau = 9.5 như một "dự đoán"."""
+    with advisor_session() as harness:
+        at = harness.app()
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics.get("Điểm hiện tại (chưa có dự báo)") == "6.00", metrics
+    assert "9.50" not in metrics.values()
+    assert not any(label.startswith("Dự đoán") for label in metrics)
 
 
-def test_ai_advisor_progress_note_uses_shared_same_scale_function():
-    source = inspect.getsource(ai_advisor)
-    assert "delta = float(predicted_gpa_llm) - float(prev_gpa_value)" not in source, (
-        "ai_advisor.py vẫn tự trừ trực tiếp predicted_gpa_llm (thang 10) cho "
-        "gpa_previous (thang 4) mà không quy đổi cùng thang."
-    )
-    assert "compute_progress_note(" in source
+def test_ai_advisor_progress_note_compares_on_the_same_scale(monkeypatch):
+    """Mô hình dự đoán 7.06 (thang 10); kỳ trước chỉ có gpa_previous = 3.10 (thang 4, tương đương 7.75). Tab phải
+    hiện "giảm" theo compute_progress_note — không phải "+3.96 đang cải thiện" do trừ lệch thang."""
+    prediction_calls = []
+
+    def fake_predict(wh, dataset_id, target_col, student_row):
+        prediction_calls.append((target_col, student_row["student_id"]))
+        return {"value": 7.06, "source": "model", "model_name": "Linear Regression", "version": 3}
+
+    monkeypatch.setattr(ai_advisor, "predict_for_student", fake_predict)
+    df = sample_students().drop(columns=["diem_ky_nay"])
+    df["gpa_previous"] = [3.5, 3.10, 2.8]
+    with advisor_session(df=df) as harness:
+        at = harness.app()
+
+    assert prediction_calls == [("diem_ky_sau", "SV1")]
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics.get("Dự đoán (Linear Regression v3)") == "7.06", metrics
+    _, expected_note = compute_progress_note(7.06, df[df["student_id"] == "SV1"].iloc[0])
+    assert "giảm" in expected_note
+    captions = [str(c.value) for c in at.caption]
+    assert expected_note in captions
+    assert not any("đang cải thiện" in c for c in captions)
 
 
 def test_prompt_reflects_gpa_source_label_not_hardcoded_du_doan():

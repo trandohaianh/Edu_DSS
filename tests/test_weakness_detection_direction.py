@@ -2,14 +2,14 @@
 MỌI cột số, kể cả cột mà giá trị THẤP mới là TỐT (vd. ngay_hoat_dong_gan_nhat —
 số ngày từ lần hoạt động gần nhất, càng thấp càng tốt) và bí danh/target
 (final_score). Sinh viên hoạt động TÍCH CỰC hơn trung bình lớp (ít ngày hơn) bị
-gắn nhầm thành "điểm yếu"."""
+gắn nhầm thành "điểm yếu".
+
+Test cuối chạy tab Tư vấn AI thật bằng AppTest (tests/fixtures/ai_advisor_app.py) và đọc khối "Phân tích điểm yếu"."""
 
 from __future__ import annotations
 
-import inspect
-
-from dss.core.data_helpers import is_weakness
-from dss.tabs import ai_advisor
+from dss.core.data_helpers import feature_label, is_weakness
+from tests.fixtures.ai_advisor_app import advisor_session, sample_students
 
 
 def test_lower_is_better_column_flags_high_value_not_low_value():
@@ -31,9 +31,17 @@ def test_undeclared_column_never_flagged_as_weakness():
     assert is_weakness("some_unknown_column", col_val=2.0, avg_val=9.0) is False
 
 
-def test_ai_advisor_uses_is_weakness_not_raw_threshold():
-    source = inspect.getsource(ai_advisor)
-    assert "if col_val < avg_val * 0.9:" not in source, (
-        "ai_advisor.py vẫn dùng luật cũ áp cho MỌI cột số, không phân biệt chiều tốt/xấu hay bí danh/target."
-    )
-    assert "is_weakness(col, col_val, avg_val)" in source
+def test_ai_advisor_weakness_panel_respects_direction_and_skips_target_alias():
+    """SV1 (đăng nhập): `diem_giua_ky` 5.0 < TB 7.0 -> điểm yếu thật. `ngay_hoat_dong_gan_nhat` 2 ngày < TB ~5.67
+    (càng thấp càng tốt) và `final_score` 2.0 (bí danh target) đều thấp hơn 90% TB lớp — luật cũ gắn nhầm cả hai."""
+    df = sample_students()
+    df["final_score"] = [8.0, 2.0, 7.5]
+    with advisor_session(df=df) as harness:
+        at = harness.app()
+
+    panel = [str(m.value) for m in at.markdown if str(m.value).startswith("- **")]
+    assert len(panel) == 1, panel
+    weaknesses = panel[0]
+    assert f"**{feature_label('diem_giua_ky')}** (SV: **5.00**" in weaknesses
+    assert f"**{feature_label('ngay_hoat_dong_gan_nhat')}** (SV:" not in weaknesses
+    assert f"**{feature_label('final_score')}** (SV:" not in weaknesses
