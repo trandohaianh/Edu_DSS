@@ -109,6 +109,8 @@ def test_development_key_is_generated_outside_source_and_stable(keyed):
     assert (get_data_root() / "security" / "pseudonym_dev.key").exists()
 
 
+# Giữ dạng đọc mã nguồn: "không còn hằng muối công khai ở BẤT KỲ tệp nào" là bất biến toàn kho mã,
+# không có hàm nào gọi ra để quan sát (muối cũ có thể nằm trong một module không ai còn import).
 def test_no_constant_salt_left_in_source():
     root = Path(__file__).resolve().parents[1] / "dss"
     hits = [str(p) for p in root.rglob("*.py") if "edudss_privacy_salt" in p.read_text(encoding="utf-8")]
@@ -178,10 +180,87 @@ def test_quick_question_prompt_is_minimized(keyed):
     assert "Trung bình (5.5 <= GPA < 7.0)" in prompt
 
 
-def test_home_quick_ask_no_longer_embeds_raw_student_id():
-    source = (Path(__file__).resolve().parents[1] / "dss" / "tabs" / "home.py").read_text(encoding="utf-8")
-    assert "trợ lý học tập AI cho sinh viên {current_student_id}" not in source
-    assert "build_quick_question_prompt" in source
+# Script AppTest giữ ASCII: AppTest.from_string ghi tệp bằng bảng mã mặc định của Windows.
+_STUDENT_HOME_SCRIPT = """
+import streamlit as st
+from dss.tabs import home
+
+ss = st.session_state
+home._render_student_home_dashboard(ss["_t_wh"], ss["_t_sid"], ss["_t_df"], llm_integration=ss["_t_llm"])
+"""
+
+
+def test_home_quick_ask_no_longer_embeds_raw_student_id(keyed, tmp_path):
+    """Hỏi nhanh Trợ lý AI ở Trang chủ Sinh viên: lời nhắc gửi cho nhà cung cấp AI không chứa mã sinh viên
+    thật hay điểm dự báo chính xác; danh tính gửi kèm là bút danh. Chạy trang thật bằng AppTest, LLM giả."""
+    import pandas as pd
+    from sklearn.linear_model import LinearRegression
+    from streamlit.testing.v1 import AppTest
+
+    from dss.core.warehouse import DataWarehouse
+    from dss.services import llm_gateway, llm_service
+    from dss.tabs import home
+
+    keyed.setenv("EDUDSS_ENV", "test")
+    student_id = "SV20210045"
+    df = pd.DataFrame(
+        {
+            "student_id": [student_id, "SV20210046", "SV20210047", "SV20210048"],
+            "diem_ky_nay": [6.9, 5.1, 7.8, 8.4],
+            "diem_ky_sau": [6.8, 5.3, 7.6, 8.2],
+        }
+    )
+    pipeline = LinearRegression().fit(df[["diem_ky_nay"]], df["diem_ky_sau"])
+    exact_prediction = f"{float(pipeline.predict(df[['diem_ky_nay']].iloc[[0]])[0]):.2f}"
+    keyed.setattr(
+        home,
+        "resolve_production_for_prediction",
+        lambda _wh, _ds, target_col: {
+            "status": "ok",
+            "hub_type": "reg",
+            "pipeline": pipeline,
+            "feature_cols": ["diem_ky_nay"],
+            "target_col": target_col,
+            "training_id": "v1",
+        },
+    )
+    keyed.setattr(home, "compute_shap_local_explanation", lambda *a, **k: (None, "không tính SHAP trong test"))
+    keyed.setattr(
+        llm_service,
+        "resolve_auto_provider",
+        lambda _integration: {"provider_key": "openai", "model_name": "fake-model", "api_key": "test-placeholder"},
+    )
+    sent: list[dict] = []
+
+    class FakeGateway:
+        def __init__(self, _integration):
+            pass
+
+        def stream_generate(self, **kwargs):
+            sent.append(kwargs)
+            return iter(["Câu trả lời giả."])
+
+    keyed.setattr(llm_gateway, "LLMGateway", FakeGateway)
+
+    at = AppTest.from_string(_STUDENT_HOME_SCRIPT, default_timeout=30)
+    at.session_state["_t_wh"] = DataWarehouse(base_path=str(tmp_path))
+    at.session_state["_t_sid"] = student_id
+    at.session_state["_t_df"] = df
+    at.session_state["_t_llm"] = object()
+    at.session_state["current_dataset_id"] = "pilot"
+    at.run()
+    assert not at.exception, at.exception
+    at.text_input(key="student_dash_quick_ask").input("Tuần này em nên ưu tiên học gì?")
+    at.button(key="student_dash_quick_ask_btn").click().run()
+    assert not at.exception, at.exception
+
+    assert len(sent) == 1, "Câu hỏi phải được gửi đúng 1 lần qua LLMGateway"
+    prompt = sent[0]["prompt"]
+    assert "Tuần này em nên ưu tiên học gì?" in prompt
+    assert student_id not in prompt and "20210045" not in prompt, "Lời nhắc gửi AI nhúng mã sinh viên thật"
+    assert exact_prediction not in prompt, "Lời nhắc gửi AI lộ điểm dự báo chính xác (phải theo khoảng)"
+    assert sent[0]["user_id"] == privacy_service.generate_pseudonym(student_id)
+    assert "20210045" not in sent[0]["user_id"]
 
 
 def test_career_context_has_no_identifier_or_exact_scores(keyed):
