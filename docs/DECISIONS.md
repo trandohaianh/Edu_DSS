@@ -138,7 +138,7 @@ Monolith cũ `5.py` (gần 14.000 dòng) đã được tách thành gói `dss/` 
 - Ưu: ít thành phần, dễ chạy, dễ kiểm thử E2E bằng Playwright.
 - Hạn chế: Streamlit chạy lại script mỗi lần tương tác nên khó tối ưu cho nhiều người dùng đồng thời; một số file trang vẫn còn lớn (trên 1.500 dòng).
 
-**Nếu làm tiếp.** Đây chính là hướng của bản SaaS: tách API (FastAPI) và giao diện web riêng để phục vụ nhiều trường; trong bản này thì tiếp tục chia nhỏ các file trang lớn.
+**Nếu làm tiếp.** Trước mắt tiếp tục chia nhỏ các file trang lớn. Hướng mở rộng khi cần phục vụ nhiều trường cùng lúc: tách lớp API và giao diện web riêng.
 
 ---
 
