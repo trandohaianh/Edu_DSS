@@ -51,6 +51,10 @@ import pytest
 os.environ.setdefault("EDUDSS_DATA_ROOT", tempfile.mkdtemp(prefix="edudss_pytest_collection_"))
 # EDUDSS_ENV không đặt = production (fail closed). Bộ test chạy ở chế độ "test" trừ khi test tự đặt khác.
 os.environ.setdefault("EDUDSS_ENV", "test")
+# Không bao giờ nạp .env thật của máy đang chạy test (có thể chứa khoá AI thật): dss/config.py đọc cờ
+# này lúc import, nên phải đặt TRƯỚC mọi import `dss`. Ghi đè cả giá trị sẵn có trong shell (vd. "0").
+# Tiến trình con (E2E, script) kế thừa cờ này qua os.environ.
+os.environ["EDUDSS_SKIP_DOTENV"] = "1"
 
 _APP_ROOT = Path(__file__).resolve().parent.parent
 if str(_APP_ROOT) not in sys.path:

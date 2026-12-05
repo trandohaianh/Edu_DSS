@@ -30,14 +30,39 @@ from pathlib import Path
 # override=False (mặc định của load_dotenv) đảm bảo đúng thứ tự ưu tiên: biến
 # môi trường THẬT đã được OS/hệ thống triển khai export từ trước KHÔNG bao giờ
 # bị .env ghi đè — .env chỉ điền vào chỗ còn trống, đúng cho môi trường dev cục bộ.
-try:
-    from dotenv import load_dotenv as _load_dotenv
+#
+# EDUDSS_SKIP_DOTENV=1 tắt hẳn việc nạp .env: CI, bộ test (tests/conftest.py), bộ
+# đánh giá và release gate đặt cờ này để không vô tình dùng khoá AI thật trong .env
+# của máy dev. Biến môi trường thật vẫn được đọc bình thường.
+SKIP_DOTENV_ENV_VAR = "EDUDSS_SKIP_DOTENV"
+_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+_TRUTHY_FLAG_VALUES = frozenset({"1", "true", "yes", "on"})
 
-    _ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
-    if _ENV_PATH.exists():
-        _load_dotenv(dotenv_path=_ENV_PATH, override=False)
-except ImportError:
-    pass  # python-dotenv chưa cài — biến môi trường thật (OS/deployment) vẫn hoạt động bình thường
+
+def _should_skip_dotenv() -> bool:
+    """True khi EDUDSS_SKIP_DOTENV bật (1/true/yes/on, không phân biệt hoa thường)."""
+    return os.environ.get(SKIP_DOTENV_ENV_VAR, "").strip().lower() in _TRUTHY_FLAG_VALUES
+
+
+def _load_env_file(env_path: Path = _ENV_PATH) -> str:
+    """Nạp tệp .env vào os.environ, không ghi đè biến đã có.
+
+    Trả về trạng thái để test và chẩn đoán đọc được: "skipped" (cờ EDUDSS_SKIP_DOTENV
+    bật), "missing" (không có tệp), "unavailable" (chưa cài python-dotenv) hoặc "loaded".
+    """
+    if _should_skip_dotenv():
+        return "skipped"
+    if not env_path.exists():
+        return "missing"
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return "unavailable"  # biến môi trường thật (OS/deployment) vẫn hoạt động bình thường
+    load_dotenv(dotenv_path=env_path, override=False)
+    return "loaded"
+
+
+_DOTENV_STATUS = _load_env_file()
 
 try:
     import joblib  # lưu/restore các pipeline/mô hình scikit-learn

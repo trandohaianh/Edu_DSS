@@ -171,7 +171,8 @@ def test_dotenv_fills_missing_var_from_env_file(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(
-    not dss_config._ENV_PATH.exists(), reason="app/.env chỉ tồn tại trên máy dev cục bộ, không commit vào repo"
+    dss_config._DOTENV_STATUS != "loaded",
+    reason=".env chỉ có trên máy dev cục bộ (không commit), và tests/conftest.py đặt EDUDSS_SKIP_DOTENV=1",
 )
 def test_provider_detection_after_dotenv_loading_real_env():
     """Trên máy có app/.env thật: sau khi dss.config đã nạp (import time), các
