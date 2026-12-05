@@ -5,7 +5,6 @@ cầu); ngược lại phải tối ưu bằng GridSearchCV với lưới nhỏ 
 
 from __future__ import annotations
 
-import inspect
 import warnings
 
 import numpy as np
@@ -14,15 +13,67 @@ import pandas as pd
 warnings.filterwarnings("ignore")
 
 import pytest
+from sklearn.base import clone
 
+from dss.core import tuning
 from dss.core.data_helpers import generate_data
 from dss.core.trainers import XGBOOST_AVAILABLE, ClassificationTrainer
+from dss.core.training import classification as classification_module
+
+_N_TRAIN = 40
 
 
-def test_source_no_longer_skips_gridsearch_unconditionally():
-    source = inspect.getsource(ClassificationTrainer.train_and_evaluate)
-    assert "elif name == 'XGBoost Classifier' and XGBOOST_AVAILABLE:\n                    # NOTE:" not in source
-    assert "min_class_samples < cv_folds" in source
+def _frame_with_minority_in_train(minority_in_train: int) -> pd.DataFrame:
+    """40 dòng train (lớp "B" đúng `minority_in_train` dòng) + 10 dòng test có đủ 2 lớp."""
+    rng = np.random.default_rng(11)
+    train_labels = ["B"] * minority_in_train + ["A"] * (_N_TRAIN - minority_in_train)
+    test_labels = ["A"] * 7 + ["B"] * 3
+    labels = train_labels + test_labels
+    return pd.DataFrame(
+        {
+            "f1": rng.normal(size=len(labels)) + np.where(np.array(labels) == "B", 1.5, 0.0),
+            "f2": rng.normal(size=len(labels)),
+            "target": labels,
+        }
+    )
+
+
+@pytest.mark.skipif(not XGBOOST_AVAILABLE, reason="xgboost chưa cài đặt")
+@pytest.mark.parametrize(
+    ("minority_in_train", "expect_tuning"),
+    [(4, True), (3, False)],
+    ids=["minority-equals-folds-tunes", "minority-below-folds-skips"],
+)
+def test_xgboost_skips_gridsearch_only_when_minority_class_is_below_fold_count(
+    monkeypatch, minority_in_train, expect_tuning
+):
+    """Ranh giới đúng của điều kiện an toàn: cv_folds=4, lớp nhỏ nhất trong train có 4 mẫu -> dò tham số;
+    còn 3 mẫu (< 4 fold) -> huấn luyện trực tiếp với tham số ổn định."""
+    tuned: list[str] = []
+
+    def fake_tuned_fit(name, pipeline, param_grid, X, y, cv, scoring, sign=1.0):
+        tuned.append(name)
+        return clone(pipeline).fit(X, y), 0.5, 0.0, {}
+
+    def fixed_split(X, y, **_kwargs):
+        return X.iloc[:_N_TRAIN], X.iloc[_N_TRAIN:], y[:_N_TRAIN], y[_N_TRAIN:]
+
+    monkeypatch.setenv("EDUDSS_N_JOBS", "1")
+    monkeypatch.setattr(tuning, "tuned_fit", fake_tuned_fit)
+    monkeypatch.setattr(classification_module, "train_test_split", fixed_split)
+
+    results, *_ = ClassificationTrainer().train_and_evaluate(
+        _frame_with_minority_in_train(minority_in_train),
+        ["f1", "f2"],
+        "target",
+        ["XGBoost Classifier"],
+        cv_folds=4,
+        save_model=False,
+    )
+
+    assert "XGBoost Classifier" in results, results.get("__failed_models__")
+    assert ("XGBoost Classifier" in tuned) is expect_tuning
+    assert (results["XGBoost Classifier"].get("cv_mean") is not None) is expect_tuning
 
 
 @pytest.mark.skipif(not XGBOOST_AVAILABLE, reason="xgboost chưa cài đặt")
@@ -38,9 +89,10 @@ def test_xgboost_still_skips_gridsearch_on_rare_class_sample_data():
 
 
 @pytest.mark.skipif(not XGBOOST_AVAILABLE, reason="xgboost chưa cài đặt")
-def test_xgboost_uses_gridsearch_when_enough_minority_samples():
+def test_xgboost_uses_gridsearch_when_enough_minority_samples(monkeypatch):
     """Trên dữ liệu đủ mẫu (lớp nhỏ nhất >= số fold), XGBoost PHẢI được tối ưu
     bằng GridSearchCV (cv_mean có giá trị) thay vì luôn train trực tiếp."""
+    monkeypatch.setenv("EDUDSS_N_JOBS", "1")  # GridSearchCV chạy tuần tự: không chờ khởi động tiến trình con
     rng = np.random.RandomState(42)
     n_majority, n_minority = 340, 60
     n = n_majority + n_minority
