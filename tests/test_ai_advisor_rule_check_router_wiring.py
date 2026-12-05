@@ -1,45 +1,41 @@
-"""OVERNIGHT AUTONOMOUS PRODUCTION CLOSURE — Phần 12: xác nhận
-ai_advisor.py THẬT SỰ gọi ai_router.build_academic_rule_check_reply() trong
-luồng chat để chặn LLM tự quyết định ALLOW/DENY (source inspection — đúng
-quy ước dự án, cùng mẫu test_ai_advisor_regulation_router_wiring.py)."""
+"""Câu hỏi về ĐIỀU KIỆN HỌC VỤ ("có đủ điều kiện...", "có được đăng ký...") trong khung chat Tư vấn AI phải được
+Router chặn và trả lời bằng `ai_router.build_academic_rule_check_reply` — LLM không được tự quyết định ALLOW/DENY:
+không truy xuất RAG, không gọi LLM Gateway.
+
+Chạy tab thật bằng AppTest với Gateway/RAG giả ghi lại lời gọi (tests/fixtures/ai_advisor_app.py)."""
 
 from __future__ import annotations
 
-import inspect
+import pytest
 
-from dss.tabs import ai_advisor
+from dss.services import ai_router
+from tests.fixtures.ai_advisor_app import GENERAL_QUESTION, advisor_session
 
-
-def test_ai_advisor_tab_calls_rule_check_before_llm_gateway_for_chat():
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    assert "ai_router.build_academic_rule_check_reply(_question)" in source
-    assert "INTENT_ACADEMIC_RULE_CHECK" in source
-
-    idx_rule_check_call = source.index("ai_router.build_academic_rule_check_reply(_question)")
-    idx_gateway_chat_call = source.index('request_type="advisor_chat"')
-    assert idx_rule_check_call < idx_gateway_chat_call, (
-        "build_academic_rule_check_reply() phải chạy TRƯỚC LLMGateway.stream_generate() "
-        "cho luồng chat — nếu không, LLM vẫn có cơ hội tự quyết định ALLOW/DENY trước khi bị chặn."
-    )
+RULE_CHECK_QUESTION = "Em có đủ điều kiện làm khóa luận không?"
 
 
-def test_rule_check_reply_included_in_short_circuit_condition():
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    assert "_gpa_reply or _regulation_reply or _rule_check_reply" in source
-    idx_short_circuit = source.index("if _router_short_circuit_reply is not None:")
-    block = _if_body(source, idx_short_circuit)
-    assert "st.rerun()" in block
+@pytest.fixture(scope="module")
+def chat():
+    with advisor_session(answer="LLM quyết định: em ĐỦ điều kiện") as harness:
+        rule_turn = harness.turn(RULE_CHECK_QUESTION)
+        general_turn = harness.turn(GENERAL_QUESTION, rule_turn.at)
+        yield rule_turn, general_turn
 
 
-def _if_body(source: str, idx: int) -> str:
-    """Thân của câu lệnh `if` bắt đầu tại idx: các dòng thụt sâu hơn dòng `if`.
-    Dựa vào thụt lề thay vì số ký tự cố định, nên không vỡ khi mã được format lại."""
-    lines = source[idx:].splitlines()
-    head = source[:idx].rsplit("\n", 1)[-1] + lines[0]
-    indent = len(head) - len(head.lstrip())
-    body = [lines[0]]
-    for line in lines[1:]:
-        if line.strip() and len(line) - len(line.lstrip()) <= indent:
-            break
-        body.append(line)
-    return "\n".join(body)
+def test_rule_check_question_is_answered_by_router_without_calling_llm_gateway(chat):
+    rule_turn, general_turn = chat
+    reply = rule_turn.reply
+    assert reply["route"] == ai_router.INTENT_ACADEMIC_RULE_CHECK
+    assert reply["content"] == ai_router.build_academic_rule_check_reply(RULE_CHECK_QUESTION)
+    assert "Cố vấn học tập" in reply["content"]
+    assert "LLM quyết định" not in reply["content"]
+    assert rule_turn.gateway_calls == []
+    assert len(general_turn.gateway_calls) == 1, "Đối chứng: câu hỏi thường vẫn tới LLM Gateway giả"
+
+
+def test_rule_check_reply_short_circuits_before_rag_and_llm_call(chat):
+    rule_turn, general_turn = chat
+    assert rule_turn.rag_calls == []
+    assert [m["role"] for m in rule_turn.history] == ["user", "assistant"]
+    assert any("Cố vấn học tập" in text for text in rule_turn.texts)
+    assert len(general_turn.rag_calls) == 1
