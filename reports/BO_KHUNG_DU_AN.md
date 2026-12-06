@@ -116,7 +116,7 @@ Thân lớp/hàm giữ nguyên từng dòng; logger giữ tên `dss.core.trainer
 
 | Tệp | Dòng | Vì sao chưa tách |
 |---|---|---|
-| `dss/tabs/ai_advisor.py` | 1.936 | Nhiều test dùng `inspect.getsource(ai_advisor)` trên cả module; tách sẽ làm test hỏng giả |
+| `dss/tabs/ai_advisor.py` | 1.936 | Test nay chạy tab thật (`tests/fixtures/ai_advisor_app.py`); riêng hàm `ai_advisor_tab` dài ~1.360 dòng, cần tách theo khối |
 | `dss/core/models.py` | 1.851 | Test `patch.object(models_mod, "GEMINI_AVAILABLE"/"genai")`; tab dùng `import *` từ module này |
 | `dss/tabs/eda.py` | 1.634 | Tab UI, ít test đơn vị |
 | `dss/tabs/ml_hub.py`, `advisory.py`, `clustering.py` | 1.150 / 1.143 / 1.119 | Tab UI dùng `import *` |
@@ -126,8 +126,8 @@ Thân lớp/hàm giữ nguyên từng dòng; logger giữ tên `dss.core.trainer
 | `dss/core/training/regression.py`, `classification.py` | 916 / 858 | Có thể tách tiếp `train_and_evaluate` thành các bước |
 | `dss/main.py`, `learning_explainer_tab.py`, `llm_gateway.py`, `dashboard.py`, `model_service.py`, `ml_provenance.py` | 810–908 | |
 
-Đề xuất: trước khi tách các tab, thay `import *` bằng import tường minh và đổi các test
-`getsource(module)` sang `getsource(hàm)`.
+Đề xuất: trước khi tách các tab, thay `import *` bằng import tường minh. Các test đọc mã nguồn đã
+đổi sang test chạy tab thật (06/12/2026); 11 test quét mã còn lại là lint tĩnh có ghi lý do.
 
 ## 8. Sửa những lỗi có thể sửa
 
