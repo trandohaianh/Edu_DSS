@@ -41,6 +41,7 @@ def _imports_go(tree: ast.AST) -> bool:
 _FILES = sorted(_TABS.glob("*.py"))
 
 
+# Giữ dạng đọc mã nguồn: kiểm import tĩnh của mọi tab (lỗi chỉ lộ ở nhánh đã có mô hình Production).
 @pytest.mark.parametrize("path", _FILES, ids=lambda p: p.name)
 def test_tab_that_uses_go_imports_it_explicitly(path: Path) -> None:
     tree = ast.parse(path.read_text(encoding="utf-8"))

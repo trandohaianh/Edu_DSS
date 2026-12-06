@@ -8,6 +8,7 @@ Tiêu đề trang/khu vực/thẻ là cụm danh từ ngắn.
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -141,13 +142,40 @@ OLD_TITLES = [
 ]
 
 
+_TITLE_FUNCS = {"page_header", "section_header", "subsection_header", "card_title", "subheader", "header"}
+
+
+def _literal_text(node: ast.AST) -> str | None:
+    """Chữ của đối số chuỗi (kể cả f-string: phần biểu thức thay bằng "{}"); không phải chuỗi thì None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in node.values)
+    return None
+
+
+def _ui_titles() -> list[str]:
+    """Mọi tiêu đề trang/khu vực/thẻ viết sẵn trong dss/: đối số đầu của page_header/section_header/... và dòng
+    đầu của st.markdown("### ..."/"#### ...")."""
+    titles: list[str] = []
+    for path in sorted((APP / "dss").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+            text = _literal_text(node.args[0])
+            if text is None:
+                continue
+            if name in _TITLE_FUNCS:
+                titles.append(text)
+            elif name == "markdown" and re.match(r"#{3,4} ", text):
+                titles.append(text.splitlines()[0].rstrip())
+    return titles
+
+
+# Giữ dạng đọc mã nguồn: lint chữ tiêu đề trên toàn bộ dss/ (nhiều trang không dựng được nhánh nào cũng hiện).
 def test_titles_are_short_noun_phrases():
-    src = "\n".join(p.read_text(encoding="utf-8") for p in (APP / "dss").rglob("*.py"))
-    titles = re.findall(
-        r'(?:page_header|section_header|subsection_header|card_title|st\.subheader|st\.header)'
-        r'\(\s*f?"([^"]+)"',
-        src,
-    )
-    titles += re.findall(r'markdown\(\s*f?"(#{3,4} [^"]+)"', src)
+    titles = set(_ui_titles())
+    assert len(titles) > 50, "Không tìm thấy tiêu đề nào — cách quét đã lệch so với mã giao diện"
     left = [t for t in OLD_TITLES if t in titles]
     assert not left, f"còn tiêu đề dạng câu/động từ: {left}"
