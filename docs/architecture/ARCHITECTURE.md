@@ -92,7 +92,7 @@ Nguồn sơ đồ: luồng Internet → Caddy → app → postgres lấy từ `d
 | Mật khẩu | PBKDF2-HMAC-SHA256, 600.000 vòng | `dss/services/auth_service.py:48-84` | Băm mật khẩu tài khoản nội bộ |
 | Đăng nhập Google | OIDC native của Streamlit (`st.login`) + Authlib (`requirements.txt:96`) | `dss/services/google_signin.py:1,83`, `ops/write_streamlit_secrets.py:1-6` | Đăng nhập bằng Google; cấu hình `[auth]` ghi vào `.streamlit/secrets.toml` khi container khởi động |
 | Gọi LLM | `openai 2.14.0`, `google-genai 2.19.0`, `groq 1.0.0` (`requirements.txt:91-93`) | `dss/services/llm_gateway.py:246-442` | Chọn nhà cung cấp (`gemini`, `groq`, `openai`, `huggingface`, `ollama`), có chuỗi dự phòng (`llm_gateway.py:500-607`) |
-| Embedding | `sentence-transformers 5.6.0` (`requirements.txt:85`), mô hình `all-MiniLM-L6-v2`, 384 chiều | `dss/core/models.py:792`, `dss/db/models.py:43` | Biến văn bản thành vector cho RAG, chạy tại chỗ |
+| Embedding | `sentence-transformers 5.6.0` (`requirements.txt:85`), mô hình `all-MiniLM-L6-v2`, 384 chiều | `dss/core/ai_retrieval.py:21,133`, `dss/db/models.py:43` | Biến văn bản thành vector cho RAG, chạy tại chỗ |
 | Kho vector | `LocalVectorStore` (file) / `PgVectorStore` (pgvector) | `dss/services/vector_store.py:82,309,669-684` | Chọn Postgres khi `EDUDSS_RAG_STORE=postgres`, ngược lại dùng file |
 | Kết nối LMS | REST Moodle; webhook có chữ ký HMAC-SHA256 | `dss/services/moodle_connector.py:1-12`, `dss/integrations/lms_cms_connector.py:252-253`, `dss/services/lms_live_sync.py:53` | Lấy điểm, danh sách lớp từ Moodle; nhận sự kiện LMS/CMS, khoá ký đọc từ `EDUDSS_LMS_WEBHOOK_SECRET` |
 | Learning engine (tuỳ chọn) | HTTP, có khoá ký | `dss/services/engine_gateway.py:41-45` | Chỉ bật khi đặt `EDUDSS_ENGINE_URL` |
@@ -118,7 +118,7 @@ Nguồn sơ đồ: luồng Internet → Caddy → app → postgres lấy từ `d
 | Có `organization_id` ngay từ đầu | Thêm cột trường vào schema đã chạy về sau rủi ro hơn nhiều | `dss/db/models.py:13-15` |
 | PBKDF2 qua `hashlib` | Thư viện chuẩn, không cần thêm dependency; 600.000 vòng theo khuyến nghị OWASP | `dss/services/auth_service.py:8-9,48-51` |
 | Google qua `st.login` | Dùng OIDC có sẵn của Streamlit thay vì tự viết luồng OAuth | `dss/services/google_signin.py:1`, `ops/write_streamlit_secrets.py:3` |
-| Embedding `all-MiniLM-L6-v2` chạy tại chỗ | Nhẹ, mặc định cho RAG; không gửi văn bản ra ngoài để tạo vector | `dss/core/models.py:411,792`; ý "không gửi ra ngoài" là (suy luận — cần xác nhận) |
+| Embedding `all-MiniLM-L6-v2` chạy tại chỗ | Nhẹ, mặc định cho RAG; không gửi văn bản ra ngoài để tạo vector | `dss/core/ai_retrieval.py:21,133`; ý "không gửi ra ngoài" là (suy luận — cần xác nhận) |
 | Nhiều nhà cung cấp LLM, có Ollama | Có chuỗi dự phòng; có thể chạy "không AI bên ngoài" khi để trống khoá API | `dss/services/llm_gateway.py:500-607`, `deploy/production/docker-compose.prod.yml:87-91` |
 | Caddy | HTTPS tự động, tự gia hạn chứng chỉ | `deploy/standalone/Caddyfile:3-6` |
 | Mặc định coi là production khi thiếu `EDUDSS_ENV` | Chạy an toàn khi quên cấu hình (fail closed) | `dss/core/runtime_mode.py:6-10,49-54` |

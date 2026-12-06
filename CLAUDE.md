@@ -34,7 +34,7 @@ Thư mục → vai trò:
   - Học tập, hướng nghiệp: `learning_explainer*`, `learning_plan*`, `learning_profile`, `career_*`, `diagnostic_assessment`, `resource_catalog`.
   - Lớp học, chương trình, LMS: `classroom_service`, `classroom_learning_service`, `program_allocation_service`, `university_onboarding`, `lms_connector`, `moodle_connector`, `lms_live_sync`, `engine_gateway`.
   - Khác: `data_lifecycle` (xuất/xoá dữ liệu), `report_service`, `lecturer_reports`, `pdf_certificate_service`, `search_service`.
-- `dss/core/` — `training/` (`classification`, `regression`, `preprocessing`, `common`; `trainers.py` chỉ re-export), `target_utils` (`filter_leakage_features`, alias mục tiêu), `feature_utils`, `data_helpers` (`generate_data` mô phỏng), `warehouse` (kho tệp: dataset, mô hình, dự đoán, tư vấn, hoạt động), `models` (lớp `MultiAIProvider` gọi LLM + embedding; tên tệp dễ hiểu nhầm), `roles` (nhãn tab, `TAB_ACCESS`), `runtime_mode`, `persistence_config`, `data_root`, `compute_limits`, `file_lock`, `health_server`, `metrics_exporter`, `observability`, `logging_config`.
+- `dss/core/` — `training/` (`classification`, `regression`, `preprocessing`, `common`; `trainers.py` chỉ re-export), `target_utils` (`filter_leakage_features`, alias mục tiêu), `feature_utils`, `data_helpers` (`generate_data` mô phỏng), `warehouse` (kho tệp: dataset, mô hình, dự đoán, tư vấn, hoạt động), `models` (lớp `MultiAIProvider`: gọi nhà cung cấp LLM, kiểm Ollama, đọc khoá API; tên tệp dễ hiểu nhầm; phần còn lại ghép qua mixin `ai_retrieval` (embedding, RAG), `ai_advice` (prompt tư vấn), `ai_knowledge_base` (tài liệu mẫu viết sẵn), cùng `ai_catalog` (tên model) và `ai_provider_errors` (nhận diện lỗi, thử lại 429) — `models` re-export đủ; test patch `GEMINI_AVAILABLE`/`genai`/`_check_ollama_running` trên `dss.core.models` nên `call_ai_provider` phải ở lại đây), `roles` (nhãn tab, `TAB_ACCESS`), `runtime_mode`, `persistence_config`, `data_root`, `compute_limits`, `file_lock`, `health_server`, `metrics_exporter`, `observability`, `logging_config`.
 - `dss/db/` — `models.py` (41 bảng), `session.py`, `repositories/` (15 tệp), `migrations/versions/` (11 migration Alembic, head `7b9e2c4f1a30`), `seed.py` (chỉ dev/test).
 - `dss/platform/` — 13 bảng `lp_*` (trường, lớp, bài đánh giá, chương trình); SQLite ở dev, bắt buộc PostgreSQL ở production.
 - `dss/security/` — bút danh hoá, chặn dò mật khẩu, kiểm tệp tải lên, che log, ranh giới prompt, trung hoà công thức khi xuất Excel/CSV.
@@ -64,7 +64,7 @@ $PY = 'D:/KLTN/code/.venv/Scripts/python.exe'      # venv dùng cho dự án nà
 - Test cần PostgreSQL tự `skip` khi thiếu URL. Biến: `DATABASE_URL`, `DATABASE_APP_ROLE_URL`, `WORKSTREAM_{AB,C,D,ONBOARDING}_{OWNER,DATABASE}_URL`, `EDUDSS_PLATFORM_TEST_{APP,OWNER}_URL`. CSDL dev: `docker compose --profile db up -d` (cần `DB_PASSWORD`, `DB_APP_PASSWORD`).
 - Lint đúng như CI (ruff **0.14.5**; không có trong venv, máy dev có bản rời `D:/_t/ruff145/bin/ruff.exe` — cần kiểm còn không):
   - `ruff format --check .`
-  - `ruff check --output-format json .` → số cảnh báo **≤ 445** (`RUFF_BASELINE` trong `.github/workflows/lint-test.yml`; chỉ được giảm, hôm nay đúng 445)
+  - `ruff check --output-format json .` → số cảnh báo **≤ 438** (`RUFF_BASELINE` trong `.github/workflows/lint-test.yml`; chỉ được giảm, hôm nay đúng 438)
   - `ruff check --select F821,F822,F823,E9 .` → phải bằng 0
   - `& $PY tools/secret_scan.py .`
 - Typecheck: repo **chưa cấu hình** mypy/pyright; mức tối thiểu là ruff F821/E9 + chạy test liên quan.
@@ -117,8 +117,8 @@ $PY = 'D:/KLTN/code/.venv/Scripts/python.exe'      # venv dùng cho dự án nà
 ## Việc đang dở / bước tiếp theo
 - Nhánh `fix/concurrency-limits` (06/12/2026) có 10 commit chưa vào `main`: giới hạn tài nguyên huấn luyện, `CHAY.bat`, compose chạy khi chưa có `.env`, baseline ruff 445, giao diện sinh động + tiêu đề dạng danh từ, thanh trên có tài khoản/đăng xuất/công tắc sáng-tối, nút "☰ Menu" trên điện thoại; cờ `EDUDSS_SKIP_DOTENV`, test SHAP + `ml_provenance`, sửa tài liệu lệch. CI chỉ chạy khi push `main` hoặc có pull request → cần mở PR để CI chạy (cần kiểm đã có PR chưa), chủ dự án nghiệm thu rồi merge.
 - Thử giao diện trên điện thoại thật: chưa làm (`docs/testing/STEP8_SYSTEM_TEST_REPORT.md` §5).
-- Tách tiếp các tệp > 800 dòng (`reports/BO_KHUNG_DU_AN.md` §7, §13): `dss/tabs/ai_advisor.py` 1.938, `dss/core/models.py` 1.733, `dss/tabs/eda.py` 1.493, `advisory.py` 1.154, `ml_hub.py` 1.142, `dss/core/warehouse.py` 1.136, `clustering.py` 1.123, `auth_service.py` 1.112… Bước đầu: bỏ `import *` trong tab (test của các tab nay chạy tab thật nên không vỡ giả khi tách).
-- Giảm baseline ruff 445: import thừa, `zip(strict=)`, đợt UP006/UP045 (~1.200 chỗ) làm commit riêng.
+- Tách tiếp các tệp > 800 dòng (`reports/BO_KHUNG_DU_AN.md` §7, §13): `dss/tabs/ai_advisor.py` 1.938, `dss/tabs/eda.py` 1.493, `advisory.py` 1.154, `ml_hub.py` 1.142, `dss/core/warehouse.py` 1.136, `clustering.py` 1.123, `auth_service.py` 1.112… Bước đầu: bỏ `import *` trong tab (test của các tab nay chạy tab thật nên không vỡ giả khi tách).
+- Giảm baseline ruff 438: import thừa, `zip(strict=)`, đợt UP006/UP045 (~1.200 chỗ) làm commit riêng.
 - Chờ chủ dự án quyết: RPO/RTO để nghiệm thu; AC-ML-11/12 có chặn bàn giao không; nâng Streamlit để vá Pillow; luật sư duyệt `docs/legal/PRIVACY_NOTICE_DRAFT.md`.
 - `docs/requirements/ACCEPTANCE_CRITERIA.md` (soạn 21/11) còn 13 tiêu chí "Chưa có bằng chứng"; một số có thể đã làm ở bước 8–9 (cần kiểm).
 - Hướng "nếu làm tiếp" trong `docs/DECISIONS.md`: chặn khởi động khi kết nối bằng superuser (#6), báo cáo trước/sau khi duyệt mô hình (#3), chia train/test theo học kỳ (#4), tham số quy chế ra tệp cấu hình có phiên bản (#5), tắt chế độ tệp ở production (#8).
