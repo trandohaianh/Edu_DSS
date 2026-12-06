@@ -60,17 +60,72 @@ def test_ai_plan_keeps_only_br_tags():
     assert "> trích dẫn &amp; ghi chú" in out
 
 
-def test_no_unescaped_interpolation_left_at_reported_sites():
-    """Các vị trí rà soát chỉ ra (giá trị từ dữ liệu/AI chèn vào HTML) phải đi qua html.escape."""
-    checks = {
-        "dss/tabs/warehouse_tab.py": ["{ev.student_id}", "{ev.description}", "{item['model_name']}"],
-        "dss/tabs/eda.py": ["voi {target_for_analysis}:"],
-        "dss/tabs/ai_advisor.py": ['f"📄 {_src}</div>"', 'f"- {w}" for w in weaknesses_llm'],
-    }
-    for rel, needles in checks.items():
-        src = (APP / rel).read_text(encoding="utf-8")
-        for needle in needles:
-            assert needle not in src, f"{rel}: còn chèn thô {needle}"
+_XSS = "<img src=x onerror=alert(1)>"
+_XSS_ESCAPED = "&lt;img src=x onerror=alert(1)&gt;"
+
+
+def _assert_escaped(at, *, at_least: int) -> None:
+    """Mã độc chỉ được xuất hiện ở dạng đã thoát trong các khối markdown cho phép HTML."""
+    from tests.fixtures.tab_apps_c import unsafe_html
+
+    html_blocks = unsafe_html(at)
+    raw = [h for h in html_blocks if _XSS in h]
+    assert not raw, f"Còn chèn thô dữ liệu vào HTML: {raw}"
+    escaped = [h for h in html_blocks if _XSS_ESCAPED in h]
+    assert len(escaped) >= at_least, f"Không thấy dữ liệu được hiển thị (đã thoát) ở các vị trí cần kiểm: {escaped}"
+
+
+def test_warehouse_event_stream_and_training_history_escape_untrusted_values(monkeypatch):
+    """Rà soát chỉ ra: sự kiện LMS (mã SV, mô tả) và tên mô hình trong lịch sử huấn luyện được chèn vào HTML."""
+    from types import SimpleNamespace
+
+    from dss.services.lms_live_sync import lms_live_sync_manager
+    from tests.fixtures.tab_apps_c import FakeWarehouse, run_tab
+
+    event = SimpleNamespace(
+        source="Moodle", student_id=_XSS, event_type="grade", description=_XSS, timestamp="10:00", status="processed"
+    )
+    monkeypatch.setattr(lms_live_sync_manager, "get_event_history", lambda limit=5: [event])
+    wh = FakeWarehouse(history={"training": [{"model_name": _XSS, "training_id": "t1", "trained_at": "hôm nay"}]})
+    at = run_tab("dss.tabs.warehouse_tab", "warehouse_tab", (wh,), {"role": "Admin"}, login_role="Admin")
+    assert not at.exception
+    _assert_escaped(at, at_least=2)  # 1 dòng sự kiện + 1 mục lịch sử huấn luyện
+
+
+def test_eda_correlation_card_escapes_target_column_name():
+    from tests.fixtures.tab_apps_c import run_tab
+
+    df = pd.DataFrame({"diem_giua_ky": [5.0, 6.5, 7.0, 8.5, 9.0], _XSS: [5.5, 6.0, 7.5, 8.0, 9.5]})
+    at = run_tab(
+        "dss.tabs.eda",
+        "data_exploration_tab",
+        (df,),
+        login_role="Giảng viên / CVHT",
+        session={"target_for_analysis": _XSS},
+    )
+    assert not at.exception
+    _assert_escaped(at, at_least=1)
+
+
+def test_ai_advisor_weaknesses_and_sources_escape_untrusted_values(monkeypatch):
+    """Điểm yếu suy ra từ tên cột dữ liệu và tên nguồn RAG của câu trả lời AI đều được chèn vào HTML."""
+    from dss.tabs import ai_advisor
+    from tests.fixtures.tab_apps_c import render_ai_advisor
+
+    monkeypatch.setattr(ai_advisor, "is_weakness", lambda col, value, avg: value < avg)
+    df = pd.DataFrame(
+        {"student_id": ["SV001", "SV002", "SV003"], "diem_ky_sau": [5.0, 7.0, 8.0], _XSS: [1.0, 8.0, 9.0]}
+    )
+    df.attrs["data_source_type"] = "uploaded"
+    chat = [{"role": "assistant", "content": "Trả lời mẫu", "sources": [_XSS]}]
+    at = render_ai_advisor(
+        monkeypatch,
+        df,
+        role="Giảng viên / CVHT",
+        session={"ai_chat_history_Giảng viên / CVHT_SV001": chat},
+    )
+    assert not at.exception
+    _assert_escaped(at, at_least=2)  # danh sách điểm yếu + thẻ nguồn tham khảo
 
 
 # ------------------------------------------------------------------ phân quyền
@@ -141,8 +196,81 @@ def test_proxy_overwrites_real_ip_and_app_reads_it():
 
 
 # ------------------------------------------------------------------ Hướng nghiệp qua cổng AI
-def test_career_chat_goes_through_quota_budget_and_output_guard():
-    src = (APP / "dss/tabs/advisory.py").read_text(encoding="utf-8")
-    call = src.index("llm_integration.call_ai_provider(prompt")
-    assert src.rfind("check_quota_and_rate_limit(", 0, call) != -1, "phải kiểm hạn ngạch/ngân sách trước khi gọi AI"
-    assert "guard_stream(" in src[call : call + 400], "câu trả lời phải qua bộ lọc lời khuyên có hại"
+class _CareerChatHarness:
+    """Cộng tác viên giả cho khung chat hướng nghiệp: ghi THỨ TỰ các bước (hạn ngạch -> gọi AI -> lọc)."""
+
+    ANSWER = "Bạn nên học SQL trước."
+    GUARDED = "[đã qua bộ lọc] Bạn nên học SQL trước."
+
+    def __init__(self, monkeypatch, *, quota_error: str | None = None):
+        from dss.core import init_app
+        from dss.services import llm_gateway, llm_service, output_guard, token_tracker
+
+        self.events: list[str] = []
+        harness = self
+
+        class _LLM:
+            def call_ai_provider(self, prompt, provider=None, **kwargs):
+                harness.events.append("call")
+                return iter([harness.ANSWER])
+
+        class _Gateway:
+            def __init__(self, llm):
+                pass
+
+            def check_quota_and_rate_limit(self, user_id, role, prompt=""):
+                harness.events.append("quota")
+                if quota_error:
+                    raise llm_gateway.GatewayError(quota_error)
+
+        def _guard(stream, role, request_type="advisor"):
+            harness.events.append("guard")
+            "".join(stream)
+            return iter([harness.GUARDED])
+
+        # advisory.py lấy đối tượng AI qua init_app.get_llm_integration (nạp lúc gọi).
+        monkeypatch.setattr(init_app, "get_llm_integration", lambda: _LLM(), raising=False)
+        monkeypatch.setattr(
+            llm_service,
+            "resolve_auto_provider",
+            lambda llm: {"provider_key": "gemini", "model_name": "gemini-test", "api_key": "test-only"},
+        )
+        monkeypatch.setattr(llm_gateway, "LLMGateway", _Gateway)
+        monkeypatch.setattr(output_guard, "guard_stream", _guard)
+        monkeypatch.setattr(token_tracker, "record_usage", lambda **kwargs: None)
+
+    def ask(self):
+        from dss.services.career_knowledge_base import list_roles
+        from dss.services.career_profile import StudentCareerProfile
+        from dss.services.career_scoring import rank_careers
+        from tests.fixtures.tab_apps_c import find_button, run_tab
+
+        profile = StudentCareerProfile.build_from_row("SV001", {"student_id": "SV001", "diem_ky_nay": 7.0})
+        ranked = rank_careers(profile, list_roles(), top_k=3)
+        at = run_tab(
+            "dss.tabs.advisory",
+            "_render_ai_chat_section",
+            (profile, ranked, "Sinh viên", "SV001"),
+            login_role="Sinh viên",
+            login_student_id="SV001",
+        )
+        assert not at.exception
+        find_button(at, key="career_quick_q_0").click().run()
+        assert not at.exception
+        history = at.session_state[f"career_chat_{profile.student_pseudonym}"]
+        assert [m["role"] for m in history] == ["user", "assistant"]
+        return history[-1]["content"]
+
+
+def test_career_chat_goes_through_quota_budget_and_output_guard(monkeypatch):
+    harness = _CareerChatHarness(monkeypatch)
+    answer = harness.ask()
+    assert harness.events == ["quota", "call", "guard"], "Phải kiểm hạn ngạch/ngân sách TRƯỚC khi gọi AI"
+    assert answer == harness.GUARDED, "Câu trả lời hiển thị phải là bản đã qua bộ lọc lời khuyên có hại"
+
+
+def test_career_chat_over_quota_never_calls_the_provider(monkeypatch):
+    harness = _CareerChatHarness(monkeypatch, quota_error="Đã chạm trần ngân sách AI tháng này.")
+    answer = harness.ask()
+    assert harness.events == ["quota"], "Hết hạn ngạch thì không được gọi nhà cung cấp AI"
+    assert answer.startswith("⚠️ Đã chạm trần ngân sách AI tháng này.")
