@@ -150,10 +150,9 @@ _MAX_PROVIDER_LOOKUPS_PER_ACTION = 3
 def ai_advisor_app(monkeypatch, tmp_path):
     """Tab Trợ lý AI của Giảng viên khi CHƯA có provider AI nào.
 
-    Lưu ý hành vi hiện tại: khi chưa có provider, câu hỏi chat được giữ ở trạng thái "chờ" rồi `st.rerun()`;
-    lần chạy lại xử lý lại đúng câu hỏi đó nên vòng chạy lại không tự dừng tới khi người dùng bấm nút. Bộ đếm
-    `resolve_auto_provider` dưới đây cắt vòng đó sau vài lần (ném lỗi có dấu `_RERUN_GUARD`) để AppTest dừng
-    được và đọc trang của lần chạy cuối; test vẫn đúng nếu sau này vòng lặp được sửa."""
+    Khi chưa có provider, câu hỏi chat được giữ ở trạng thái "chờ" rồi `st.rerun()` một lần để hiện nút chọn.
+    Bộ đếm `resolve_auto_provider` dưới đây ném lỗi có dấu `_RERUN_GUARD` nếu một thao tác tra provider quá
+    vài lần (vòng chạy lại không dừng, lỗi đã sửa 06/12/2026): test đỏ ngay thay vì chờ AppTest hết giờ."""
     from dss.tabs import ai_advisor, learning_plan_workspace
 
     demo_calls: list = []
@@ -190,8 +189,7 @@ def ai_advisor_app(monkeypatch, tmp_path):
     )
 
     def _check(at):
-        unexpected = [e.message for e in at.exception if _RERUN_GUARD not in e.message]
-        assert not unexpected, unexpected
+        assert not at.exception, [e.message for e in at.exception]
         return at
 
     def open_tab(mode):

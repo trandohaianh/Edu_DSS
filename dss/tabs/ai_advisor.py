@@ -1087,7 +1087,14 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
                     st.session_state[_chat_demo_confirmed_key] = True
 
             _typed_question = st.chat_input("Nhập câu hỏi của bạn...", key="ai_chat_input")
-            _question = st.session_state.get(_chat_pending_q_key) or _pending_question or _typed_question
+            _waiting_question = st.session_state.get(_chat_pending_q_key)
+            if _waiting_question and not st.session_state.get(_chat_demo_confirmed_key):
+                # Câu hỏi đang chờ người dùng chọn ở các nút phía trên: KHÔNG xử lý lại ở lượt
+                # chạy lại (trước đây mỗi lượt lại thêm câu hỏi vào lịch sử, truy xuất RAG rồi
+                # st.rerun(), thành vòng chạy lại không dừng). Chỉ xử lý câu hỏi MỚI nếu có.
+                _question = _pending_question or _typed_question
+            else:
+                _question = _waiting_question or _pending_question or _typed_question
 
             if _question:
                 _is_replaying_pending = _question == st.session_state.get(_chat_pending_q_key) and st.session_state.get(
