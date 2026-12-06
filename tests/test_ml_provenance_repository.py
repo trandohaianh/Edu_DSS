@@ -213,22 +213,8 @@ def test_file_mode_record_training_provenance_is_a_no_op(file_mode_root, databas
     assert database_forbidden == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Lỗi đã biết: ở chế độ tệp save_model_training ghi cảnh báo giả kèm traceback vì tính "
-        "_current_organization_id() trước khi kiểm cờ ML_PROVENANCE. Cách sửa đề xuất: chỉ lấy mã "
-        "trường khi is_postgres_enabled('ML_PROVENANCE'). Sửa xong thì bỏ xfail."
-    ),
-)
-def test_file_mode_training_does_not_log_a_spurious_provenance_warning(file_mode_root, database_forbidden, caplog):
-    """LỖI THẬT (05/12/2026), đánh dấu xfail(strict=True) để CI xanh mà lỗi vẫn được theo dõi.
-
-    `DataWarehouse.save_model_training` tính `_current_organization_id()` làm đối số cho
-    `record_training_provenance` TRƯỚC khi hàm đó kiểm cờ EDUDSS_ML_PROVENANCE_STORE. Ở chế độ
-    tệp không có EDUDSS_ORGANIZATION_ID nên hàm ném RuntimeError, bị bắt và ghi một cảnh báo
-    kèm traceback ở MỖI lần huấn luyện, dù không có lỗi gì: nhật ký kỹ thuật bị nhiễu và dễ che
-    lỗi thật. Huấn luyện vẫn lưu đúng (xem test chế độ tệp ở trên)."""
+def _save_training_capturing_warnings(caplog):
+    """Lưu một lượt huấn luyện thật qua `DataWarehouse`, trả các cảnh báo của dss.core.warehouse."""
     from dss.core.warehouse import DataWarehouse
 
     pipeline, X = _small_pipeline()
@@ -241,9 +227,46 @@ def test_file_mode_training_does_not_log_a_spurious_provenance_warning(file_mode
         )
     finally:
         warehouse_logger.removeHandler(caplog.handler)
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
 
-    provenance_warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
-    assert provenance_warnings == []
+
+def test_file_mode_training_does_not_log_a_spurious_provenance_warning(file_mode_root, database_forbidden, caplog):
+    """Lỗi cũ (sửa 06/12/2026): `save_model_training` tính `_current_organization_id()` làm đối số
+    cho `record_training_provenance` TRƯỚC khi kiểm cờ EDUDSS_ML_PROVENANCE_STORE. Ở chế độ tệp không có
+    EDUDSS_ORGANIZATION_ID nên hàm ném RuntimeError, bị bắt và ghi một cảnh báo kèm traceback ở MỖI lần
+    huấn luyện dù không có lỗi gì: nhật ký kỹ thuật bị nhiễu và dễ che lỗi thật."""
+    assert _save_training_capturing_warnings(caplog) == []
+    assert database_forbidden == []
+
+
+def test_postgres_mode_training_still_records_provenance_for_the_organization(tmp_path, monkeypatch, caplog):
+    """Bật EDUDSS_ML_PROVENANCE_STORE=postgres thì mỗi lượt huấn luyện vẫn ghi nguồn gốc cho đúng trường."""
+    from dss.services import ml_provenance
+
+    monkeypatch.setenv(DATA_ROOT_ENV_VAR, str(tmp_path / "data_root"))
+    monkeypatch.setenv("EDUDSS_ML_PROVENANCE_STORE", "postgres")
+    monkeypatch.setenv("EDUDSS_ORGANIZATION_ID", str(_ORG_B))
+    recorded = []
+    monkeypatch.setattr(ml_provenance, "record_training_provenance", lambda **kwargs: recorded.append(kwargs))
+
+    assert _save_training_capturing_warnings(caplog) == []
+    assert [(r["organization_id"], r["target_col"]) for r in recorded] == [(_ORG_B, "diem_ky_sau")]
+
+
+def test_postgres_mode_without_organization_id_still_warns(tmp_path, monkeypatch, caplog):
+    """Bật kho PostgreSQL mà thiếu EDUDSS_ORGANIZATION_ID là cấu hình sai thật: vẫn phải có cảnh báo
+    (huấn luyện vẫn lưu ở tệp, không hỏng)."""
+    from dss.services import ml_provenance
+
+    monkeypatch.setenv(DATA_ROOT_ENV_VAR, str(tmp_path / "data_root"))
+    monkeypatch.setenv("EDUDSS_ML_PROVENANCE_STORE", "postgres")
+    monkeypatch.delenv("EDUDSS_ORGANIZATION_ID", raising=False)
+    recorded = []
+    monkeypatch.setattr(ml_provenance, "record_training_provenance", lambda **kwargs: recorded.append(kwargs))
+
+    warnings = _save_training_capturing_warnings(caplog)
+    assert [w for w in warnings if "ML provenance" in w], warnings
+    assert recorded == []
 
 
 # ----------------------------------------------------------------------------- 2. logic kho (SQLite)

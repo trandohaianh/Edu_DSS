@@ -596,6 +596,10 @@ class DataWarehouse:
         # this call is a no-op unless EDUDSS_ML_PROVENANCE_STORE=postgres is
         # explicitly set, and can never fail this method (see
         # dss/services/ml_provenance.py::record_training_provenance).
+        # Kiểm cờ TRƯỚC khi lấy mã trường: ở chế độ tệp không có EDUDSS_ORGANIZATION_ID,
+        # gọi _current_organization_id() sẽ ném lỗi và ghi cảnh báo giả ở mỗi lần huấn luyện.
+        if not is_postgres_enabled("ML_PROVENANCE"):
+            return training_id, training_metadata
         try:
             from dss.services import ml_provenance
 
