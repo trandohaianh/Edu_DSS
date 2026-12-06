@@ -170,6 +170,7 @@ def run_main(
     generate_data: Callable | None = None,
     stub_pages: bool = True,
     logged_in: bool = True,
+    llm_integration: Any = None,
     timeout: float = 60,
 ):
     """Chạy `dss/main.py` thật với đăng nhập giả. Trả (AppTest, calls) — `calls[tên]` là các lời gọi đã ghi.
@@ -177,7 +178,8 @@ def run_main(
     `logged_in=False`: phiên chưa đăng nhập (cổng đăng nhập giả trả None như form đăng nhập thật).
 
     `df` đặt sẵn vào `current_df` (main.py không tự sinh dữ liệu khi đã có); `nav` mở sẵn một trang.
-    `generate_data` mặc định ghi lời gọi và trả một bảng nhỏ (không sinh 20.000 dòng)."""
+    `generate_data` mặc định ghi lời gọi và trả một bảng nhỏ (không sinh 20.000 dòng).
+    `llm_integration`: đối tượng AI mà `init_trainers_and_warehouse()` trả về (mặc định None)."""
     import importlib
 
     from streamlit.testing.v1 import AppTest
@@ -204,7 +206,7 @@ def run_main(
 
     calls: dict[str, list] = {}
     mp.setattr(auth_service, "render_login_gate", _fake_login_gate)
-    mp.setattr(init_app, "init_trainers_and_warehouse", lambda: (None, None, None, None))
+    mp.setattr(init_app, "init_trainers_and_warehouse", lambda: (None, None, llm_integration, None))
     mp.setattr(bootstrap_service, "initialize_workspace", _recorder(calls, "initialize_workspace", None))
 
     def _subscription_gate(role_arg):

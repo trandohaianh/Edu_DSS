@@ -890,7 +890,9 @@ if True:  # khối nội dung trang (giữ thụt lề cũ để diff gọn)
                 ai_advisor_tab(df, llm_integration, role=current_role, current_student_id=_sv_id_llm, wh=wh)
 
             elif selected_llm_tab == llm_tabs_list[1]:
-                student_advisory_tab(df, role=current_role, current_student_id=_sv_id_llm)
+                student_advisory_tab(
+                    df, role=current_role, current_student_id=_sv_id_llm, llm_integration=llm_integration
+                )
 
             elif selected_llm_tab == llm_tabs_list[2]:
                 learning_explainer_tab(

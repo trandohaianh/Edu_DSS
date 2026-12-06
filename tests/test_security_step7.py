@@ -203,7 +203,6 @@ class _CareerChatHarness:
     GUARDED = "[đã qua bộ lọc] Bạn nên học SQL trước."
 
     def __init__(self, monkeypatch, *, quota_error: str | None = None):
-        from dss.core import init_app
         from dss.services import llm_gateway, llm_service, output_guard, token_tracker
 
         self.events: list[str] = []
@@ -228,8 +227,8 @@ class _CareerChatHarness:
             "".join(stream)
             return iter([harness.GUARDED])
 
-        # advisory.py lấy đối tượng AI qua init_app.get_llm_integration (nạp lúc gọi).
-        monkeypatch.setattr(init_app, "get_llm_integration", lambda: _LLM(), raising=False)
+        # Đối tượng AI của app được truyền vào khung chat qua tham số (main.py -> student_advisory_tab).
+        self.llm = _LLM()
         monkeypatch.setattr(
             llm_service,
             "resolve_auto_provider",
@@ -251,6 +250,7 @@ class _CareerChatHarness:
             "dss.tabs.advisory",
             "_render_ai_chat_section",
             (profile, ranked, "Sinh viên", "SV001"),
+            {"llm_integration": self.llm},
             login_role="Sinh viên",
             login_student_id="SV001",
         )

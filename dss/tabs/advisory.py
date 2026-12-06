@@ -910,9 +910,9 @@ def _render_whatif_section(profile: StudentCareerProfile, ranked) -> None:
 # ============================================================================
 # TAB 7 — AI CAREER ADVISOR (CHAT TƯ VẤN)
 # ============================================================================
-def _render_ai_chat_section(profile: StudentCareerProfile, ranked, role, student_id_llm) -> None:
+def _render_ai_chat_section(profile: StudentCareerProfile, ranked, role, student_id_llm, llm_integration=None) -> None:
     from dss.core.logging_config import get_logger
-    from dss.services import llm_service, prompt_security, token_tracker
+    from dss.services import llm_service, privacy_service, prompt_security, token_tracker
 
     _logger = get_logger(__name__)
     st.caption(
@@ -958,20 +958,18 @@ def _render_ai_chat_section(profile: StudentCareerProfile, ranked, role, student
         context_text = build_career_ai_context(profile, ranked)
         system_instructions = get_system_prompt()
 
+        # Câu hỏi gõ tự do có thể chứa email/SĐT/MSSV/tên: khử trước khi gửi nhà cung cấp AI
+        # (lịch sử chat trên màn hình vẫn giữ nguyên câu sinh viên đã gõ).
         prompt = prompt_security.build_secure_rag_prompt(
             system_instructions=system_instructions,
             student_context=context_text,
             retrieved_chunks=[],
-            user_query=question,
+            user_query=privacy_service.sanitize_conversation_turn_for_provider(question),
         )
 
-        try:
-            from dss.core.init_app import get_llm_integration
-
-            llm_integration = get_llm_integration()
-        except Exception:
-            llm_integration = None
-
+        # `llm_integration`: đối tượng AI của app (MultiAIProvider từ init_trainers_and_warehouse),
+        # main.py truyền xuống. Không có đối tượng AI hoặc không có provider nào sẵn sàng thì trả
+        # lời offline theo dữ liệu bên dưới.
         chat_auto = llm_service.resolve_auto_provider(llm_integration) if llm_integration else None
         if chat_auto:
             from dss.services.llm_gateway import GatewayError, LLMGateway
@@ -1020,7 +1018,7 @@ def _render_ai_chat_section(profile: StudentCareerProfile, ranked, role, student
 # ============================================================================
 # ENTRY POINT
 # ============================================================================
-def student_advisory_tab(df, role=None, current_student_id=None):
+def student_advisory_tab(df, role=None, current_student_id=None, llm_integration=None):
     """Career Decision Support System (CDSS) — Điểm vào chính."""
     # Student Information Architecture (audit 2026-09): bỏ tên hệ thống/thuật
     # ngữ viết tắt tiếng Anh (CDSS, What-if) khỏi tiêu đề Sinh viên nhìn thấy —
@@ -1151,4 +1149,4 @@ def student_advisory_tab(df, role=None, current_student_id=None):
     with tab6:
         _render_whatif_section(profile, ranked)
     with tab7:
-        _render_ai_chat_section(profile, ranked, role, selected_id)
+        _render_ai_chat_section(profile, ranked, role, selected_id, llm_integration=llm_integration)
