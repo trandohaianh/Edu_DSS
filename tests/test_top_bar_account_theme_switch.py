@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.main_app_d import STUDENT, run_main
+
 APP = Path(__file__).resolve().parent.parent
 CSS = (APP / "dss" / "styles" / "main.css").read_text(encoding="utf-8")
 
@@ -201,12 +203,29 @@ def test_main_app_puts_account_and_logout_in_the_top_bar_not_the_sidebar(monkeyp
     assert [t.label for t in account.toggle] == ["Chế độ tối", "Chế độ tối"]  # theo HĐH: 2 công tắc
 
 
-def test_main_has_no_sidebar_footer_theme_code_left():
-    source = (APP / "dss" / "main.py").read_text(encoding="utf-8")
-    for gone in ("sidebar_theme_mode", "dss_sidebar_footer"):
-        assert gone not in source, gone
-    assert not re.search(r'segmented_control\(\s*"Giao diện"', source), "Nhóm nút giao diện cũ còn trong main.py"
-    assert 'key="locked_logout"' in source, "Màn khoá thuê bao vẫn cần nút đăng xuất riêng"
+def test_locked_subscription_screen_has_its_own_logout_and_no_old_theme_controls(monkeypatch, tmp_path):
+    """Màn khoá thuê bao không có thanh trên cùng (nơi có nút "Đăng xuất"), nên phải có nút đăng xuất riêng
+    (key="locked_logout") và bấm vào thì thoát thật; cũng không được sót lại nhóm nút/khối chân sidebar chọn giao
+    diện kiểu cũ ("Giao diện", sidebar_theme_mode, dss_sidebar_footer)."""
+    import streamlit as st
+
+    segmented_labels: list[str] = []
+    monkeypatch.setattr(st, "segmented_control", lambda label, *a, **k: segmented_labels.append(label))
+    app, calls = run_main(monkeypatch, tmp_path, role=STUDENT, username="sv1", student_id="SV1", subscription_ok=False)
+    assert not app.exception, app.exception
+    assert calls["subscription_gate"] and "render_home_tab" not in calls
+
+    assert "Giao diện" not in segmented_labels
+    assert "sidebar_theme_mode" not in app.session_state
+    assert _block(app.sidebar, "dss_sidebar_footer") is None and _block(app.main, "dss_sidebar_footer") is None
+    assert _block(app.main, "dss_topbar") is None, "Màn khoá không dựng thanh trên cùng"
+    assert not app.toggle
+    assert [b.label for b in app.button if b.key == "locked_logout"] == ["Đăng xuất"]
+
+    app.button(key="locked_logout").click().run()
+    assert not app.exception, app.exception
+    assert "_authenticated" not in app.session_state and "_auth_username" not in app.session_state
+    assert "render_home_tab" not in calls
 
 
 # ---------------------------------------------------------------- CSS của công tắc / thanh trên cùng
