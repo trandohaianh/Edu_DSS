@@ -580,7 +580,7 @@ if True:  # khối nội dung trang (giữ thụt lề cũ để diff gọn)
             else:
                 st.caption(
                     "**Huấn luyện mô hình**: chọn Target, Features, tham số và chạy train một lần. "
-                    "**Dự đoán**: chỉ dùng mô hình đã train — Nhập tay / Từ file / Hàng loạt."
+                    "**Dự đoán**: chỉ dùng mô hình đã train — Nhập tay / Dữ liệu đã có / Hàng loạt."
                 )
                 tab_eval_ml, tab_train_ml, tab_predict_ml = st.tabs(
                     ["Kết quả đánh giá mô hình", "Huấn luyện mô hình", "Dự đoán"]

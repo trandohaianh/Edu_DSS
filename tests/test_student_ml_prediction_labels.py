@@ -37,6 +37,17 @@ def test_main_py_no_longer_uses_misleading_tu_file_label(monkeypatch, tmp_path, 
     assert not [label for label in labels if "Từ file" in label], labels
 
 
+def test_lecturer_hints_name_the_real_prediction_tabs(monkeypatch, tmp_path):
+    """Chú thích đầu trang và thẻ cấu hình huấn luyện của Giảng viên phải gọi đúng tên 3 tab con
+    dự đoán đang hiển thị, không còn tên cũ "Từ file" (tab đó không tải tệp lên)."""
+    at = run_main_on_ml_tab(monkeypatch, tmp_path, "Giảng viên / CVHT")
+    texts = page_texts(at)
+    assert not [t for t in texts if "Từ file" in t]
+    caption = [t for t in at.caption.values if "**Dự đoán**" in t]
+    assert caption, "Thiếu chú thích giới thiệu khu Dự đoán"
+    assert all(name in caption[0] for name in ("Nhập tay", "Dữ liệu đã có", "Hàng loạt")), caption[0]
+
+
 def test_file_prediction_tab_role_branches_target_missing_message_for_student(monkeypatch):
     """Nhánh Sinh viên (chưa có mục tiêu dự đoán) không được nhắc tới 2 tab Sinh viên không vào được;
     nhánh Giảng viên thì vẫn chỉ đường tới đúng 2 tab đó."""

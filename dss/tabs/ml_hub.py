@@ -66,7 +66,7 @@ def render_training_config_ui(df, classification_trainer, regression_trainer, ke
         "<div style='font-size:var(--fs-card-title);font-weight:800;color:var(--text-primary);'>1️⃣ Chọn Target &amp; Features</div>"
         "<p style='color:var(--text-secondary);margin:0.3rem 0 0.6rem;font-size:var(--fs-support);'>"
         "Target = cột cần dự đoán. Features = các cột đầu vào. Đổi Target xong danh sách Features tự làm mới — "
-        "chỉ cần chọn một lần ở đây, dùng chung cho cả Nhập tay / Từ file / Hàng loạt.</p>",
+        "chỉ cần chọn một lần ở đây, dùng chung cho cả Nhập tay / Dữ liệu đã có / Hàng loạt.</p>",
         unsafe_allow_html=True,
     )
 

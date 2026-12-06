@@ -367,7 +367,7 @@ def model_lifecycle_badge_text(model: dict) -> str:
 
 
 def resolve_production_for_prediction(wh, dataset_id, target_col):
-    """Nguồn DUY NHẤT mà các tab Dự đoán (Nhập tay/Từ file/Hàng loạt) dùng để lấy
+    """Nguồn DUY NHẤT mà các tab Dự đoán (Nhập tay/Dữ liệu đã có/Hàng loạt) dùng để lấy
     model — luôn tra Model Registry (`model_registry.resolve_production`), KHÔNG
     bao giờ đọc `st.session_state.hub_pipelines` (vốn chỉ phản ánh lượt train/so
     sánh gần nhất của phiên hiện tại, có thể không phải bản Admin đã duyệt).
