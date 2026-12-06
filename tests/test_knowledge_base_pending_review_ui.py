@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from dss.config import strip_leading_decoration
 from dss.services import cms_lecture_repository, document_approval_service, legacy_knowledge_seed, vector_store
 from dss.services import document_governance as gov
 from dss.services.rag_namespaces import NAMESPACE_STUDENT_LEARNING
@@ -76,8 +77,10 @@ def test_knowledge_base_tab_shows_pending_review_queue(kb):
     labels = [e.label for e in at.expander]
     assert any("Đề cương Giải tích" in label and "doc_pending_1" in label for label in labels)
     assert not any("doc_ok_1" in label for label in labels), "Tài liệu đã duyệt không được nằm trong hàng đợi"
-    assert find_button(at, key="kb_approve_doc_pending_1").label == "✅ Duyệt"
-    assert find_button(at, key="kb_reject_doc_pending_1").label == "❌ Từ chối"
+    # main.py cài bộ lọc bỏ emoji đầu nhãn cho toàn tiến trình (dss.config.install_display_text_filter): so nhãn
+    # sau khi bỏ trang trí để test không phụ thuộc việc test khác đã chạy main.py trước hay chưa.
+    assert strip_leading_decoration(find_button(at, key="kb_approve_doc_pending_1").label) == "Duyệt"
+    assert strip_leading_decoration(find_button(at, key="kb_reject_doc_pending_1").label) == "Từ chối"
     assert not [b for b in at.button if b.key == "kb_approve_doc_ok_1"]
 
 
