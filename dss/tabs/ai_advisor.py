@@ -1270,7 +1270,9 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
                         system_instructions=_chat_system_instructions,
                         student_context=_full_student_context,
                         retrieved_chunks=_chat_docs,
-                        user_query=_question,
+                        # Câu hỏi đang gõ cũng là văn bản tự do: khử email/SĐT/MSSV/tên như lịch sử ở trên
+                        # trước khi gửi nhà cung cấp AI (06/12/2026). Lịch sử trên màn hình giữ nguyên câu đã gõ.
+                        user_query=privacy_service.sanitize_conversation_turn_for_provider(_question),
                     )
 
                     _chat_kwargs = {"model_name": _chat_auto["model_name"]}

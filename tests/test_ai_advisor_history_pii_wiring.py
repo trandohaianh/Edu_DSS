@@ -43,3 +43,31 @@ def test_sanitized_history_is_part_of_the_student_context_block(turn):
     assert "Chào em, mình đã ghi nhận câu hỏi." in history_part
     assert GENERAL_QUESTION not in history_part
     assert GENERAL_QUESTION in prompt.split("<user_query>", 1)[1]
+
+
+# Câu hỏi đang gõ cũng là văn bản tự do (sửa 06/12/2026): trước đây chỉ lịch sử được khử PII, còn câu hỏi hiện tại
+# đi nguyên văn vào <user_query> gửi nhà cung cấp AI.
+QUESTION_WITH_PII = (
+    f"{GENERAL_QUESTION} Liên hệ em qua {EMAIL} hoặc số {PHONE}, mã SV2051012345, tên em là Trần Thị Bình"
+)
+
+
+@pytest.fixture(scope="module")
+def pii_question_turn():
+    with advisor_session() as harness:
+        yield harness.turn(QUESTION_WITH_PII)
+
+
+def test_current_question_is_sanitized_before_it_reaches_the_llm(pii_question_turn):
+    prompt = pii_question_turn.prompt
+    for raw in (EMAIL, PHONE, "2051012345", "Trần Thị Bình"):
+        assert raw not in prompt
+    user_query = prompt.split("<user_query>", 1)[1]
+    assert "[EMAIL_ẨN_DANH]" in user_query and "[SĐT_ẨN_DANH]" in user_query
+    assert GENERAL_QUESTION in user_query
+
+
+def test_chat_history_on_screen_keeps_the_question_as_typed(pii_question_turn):
+    """Chỉ bản gửi đi bị khử; lịch sử trên màn hình giữ đúng câu sinh viên đã gõ."""
+    user_turns = [m["content"] for m in pii_question_turn.history if m["role"] == "user"]
+    assert user_turns == [QUESTION_WITH_PII]
