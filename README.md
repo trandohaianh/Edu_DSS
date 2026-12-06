@@ -64,7 +64,7 @@ Phiên bản: xem tệp `VERSION`.
 │   ├── security/           #   Bút danh hoá, chặn dò mật khẩu, kiểm tra tệp tải lên, ẩn bí mật trong log
 │   ├── resources/          #   Danh mục nghề nghiệp, quy chế, dữ liệu tĩnh
 │   └── config.py           #   Nạp .env, cờ thư viện tuỳ chọn
-├── tests/                  # 217 tệp pytest (unit, integration, security, e2e Playwright, load)
+├── tests/                  # 220 tệp pytest (unit, integration, security, e2e Playwright, load)
 ├── ops/                    # Script vận hành: backup/khôi phục, migration check, pipeline KPI
 ├── tools/                  # Công cụ phát triển: quét bí mật, khoá phụ thuộc, benchmark, release gate
 ├── evals/                  # Bộ đánh giá có ngưỡng chặn (ML, RAG, AI)
