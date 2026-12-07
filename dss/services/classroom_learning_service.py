@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from dss.platform.context import Actor
 from dss.platform.models import Assessment, Attempt, ClassEnrollment, ClassPlan
 from dss.platform.store import audit, platform_session
+from dss.services import assessment_feedback as feedback
 from dss.services import cms_lecture_repository, vector_store
 from dss.services.classroom_service import require_class_access, require_school_writes
 from dss.services.learning_plan import learning_plan_generator
@@ -344,7 +345,7 @@ def _load_resources(actor, course_id):
     return approved_plan_resources(course_id) if server_school == actor.school_id else []
 
 
-def _build_plan(actor, classroom, assessment, attempt, version, resources):
+def _build_plan(actor, classroom, assessment, attempt, version, resources, thresholds):
     sources = {
         "academic.quiz_average": f"attempt:{attempt.id}:score",
         "academic.topic_scores": f"attempt:{attempt.id}:topic_scores",
@@ -366,22 +367,18 @@ def _build_plan(actor, classroom, assessment, attempt, version, resources):
         evidence_sources=sources,
     )
     payload = learning_plan_generator.generate_plan(profile, version=version, approved_resources=resources).to_dict()
-    # The legacy generator also reads a global demo catalogue. Classroom plans
-    # expose only resources approved by this school's CMS.
-    allowed = {
-        resource["resource_id"] for resource in resources if isinstance(resource, dict) and resource.get("resource_id")
-    }
-    for activity in payload["activities"]:
-        activity["approved_resource_ids"] = [rid for rid in activity["approved_resource_ids"] if rid in allowed]
-        if not activity["approved_resource_ids"]:
-            activity.update(
-                method="Đề nghị giảng viên chọn học liệu và bài đánh giá phù hợp với chủ đề.",
-                duration_minutes=None,
-                frequency_per_week=None,
-            )
-    payload["resource_details"] = {
-        rid: item for rid, item in payload.get("resource_details", {}).items() if rid in allowed
-    }
+    # Classroom plans replace the generator's activities with the per-topic roadmap
+    # (school thresholds, priority order, review date). Only resources approved
+    # by this school's CMS are used; the global demo catalogue never leaks in.
+    feedback.apply_roadmap(
+        payload,
+        questions=assessment.questions,
+        answers=attempt.answers,
+        thresholds=thresholds,
+        course_id=classroom.course_id,
+        resources=resources,
+        submitted_at=attempt.submitted_at,
+    )
     payload.update(
         plan_id=str(uuid.uuid4()),
         class_id=classroom.id,
@@ -432,12 +429,14 @@ def submit_attempt(actor: Actor, assessment_id: str, answers: list, submission_k
         )
         if count >= assessment.max_attempts:
             raise ValueError("The maximum number of attempts has been reached.")
-        correct, topics = 0, defaultdict(lambda: [0, 0])
+        correct, topics, labels = 0, defaultdict(lambda: [0, 0]), {}
         for question, answer in zip(assessment.questions, answers):
             hit = int(answer == question["correct_answer_index"])
             correct += hit
-            topics[question["topic_id"]][0] += hit
-            topics[question["topic_id"]][1] += 1
+            # Spelling variants of one topic ("Sources", "sources ") form one group.
+            label = labels.setdefault(feedback.topic_key(question["topic_id"]), question["topic_id"].strip())
+            topics[label][0] += hit
+            topics[label][1] += 1
         total = len(answers)
         attempt = Attempt(
             school_id=actor.school_id,
@@ -464,7 +463,8 @@ def submit_attempt(actor: Actor, assessment_id: str, answers: list, submission_k
             )
             or 0
         ) + 1
-        payload = _build_plan(actor, classroom, assessment, attempt, version, resources)
+        thresholds, _ = feedback.school_thresholds(session, actor.school_id)
+        payload = _build_plan(actor, classroom, assessment, attempt, version, resources, thresholds)
         plan = ClassPlan(
             id=payload["plan_id"],
             school_id=actor.school_id,
@@ -602,6 +602,8 @@ def get_class_progress(actor: Actor, class_id: str):
                 )
         for plan in plans:
             latest_plan.setdefault(plan.student_code, plan)
+        # The teacher flag uses the same "Chưa đạt" line the school set for students.
+        thresholds, _ = feedback.school_thresholds(session, actor.school_id)
         students, topic_values = [], defaultdict(list)
         for code in roster:
             attempt, plan = latest.get(code), latest_plan.get(code)
@@ -623,7 +625,7 @@ def get_class_progress(actor: Actor, class_id: str):
                     if plan
                     else 0,
                     "total_activities": len(activities),
-                    "needs_review": any(score < 6 for score in scores.values()),
+                    "needs_review": any(score < thresholds.not_met_below for score in scores.values()),
                 }
             )
         return {

@@ -3,7 +3,7 @@
 > **Trạng thái: BẢN NHÁP — chờ chủ dự án duyệt** (soạn 21/11/2026, dựa trên commit 6e9710d)
 >
 > Cập nhật 05/12/2026: mục 5.2 (production bật PostgreSQL cho cả 13 kho) và số migration (11, head `7b9e2c4f1a30`) đã
-> đối chiếu lại với code.
+> đối chiếu lại với code. Cập nhật 07/12/2026: 12 migration, head `b3d71e5a9c20` (thêm bảng `lp_school_settings`).
 
 Tài liệu này mô tả EduDSS **đang được xây như thế nào** trong code hiện tại. Không có thành phần nào được
 bịa thêm. Mỗi ý đều ghi nguồn (đường dẫn trong repo, có số dòng khi cần). Lý do nào do người soạn tự suy ra
@@ -86,8 +86,8 @@ Nguồn sơ đồ: luồng Internet → Caddy → app → postgres lấy từ `d
 | Màn hình (UI) | Streamlit | `dss/tabs/` (21 file, ví dụ `dashboard.py`, `ai_advisor.py`, `classroom_tab.py`) | Từng tab giao diện; được `dss/main.py:61-68` import |
 | Nghiệp vụ | Python | `dss/services/` (ví dụ `auth_service.py`, `rag_service.py`, `model_registry.py`, `llm_gateway.py`) | Đăng nhập, phân quyền, RAG, kho mô hình, gọi LLM, kế hoạch học tập |
 | Lõi và học máy | scikit-learn `1.8.0`, LightGBM `4.6.0`, SHAP `0.51.0` (`requirements.txt:32-58`) | `dss/core/`, gói huấn luyện `dss/core/training/` | Kho dữ liệu file (`warehouse.py`), huấn luyện, chọn chế độ lưu (`persistence_config.py`), sức khoẻ, số đo |
-| Truy cập CSDL | SQLAlchemy 2, Alembic, psycopg2, pgvector (`requirements.txt:122-130`) | `dss/db/session.py`, `dss/db/models.py`, `dss/db/repositories/`, `dss/db/migrations/versions/` | 41 bảng lõi, 11 migration (head `7b9e2c4f1a30`). Chi tiết: [SCHEMA.md](../database/SCHEMA.md) |
-| Nền tảng lớp học | SQLAlchemy (bộ model riêng `PlatformBase`) | `dss/platform/models.py`, `dss/platform/store.py` | 13 bảng `lp_*`: trường, lớp, bài đánh giá, chương trình. Dev dùng SQLite `learning_platform.sqlite3` (`dss/platform/store.py:38-44`) |
+| Truy cập CSDL | SQLAlchemy 2, Alembic, psycopg2, pgvector (`requirements.txt:122-130`) | `dss/db/session.py`, `dss/db/models.py`, `dss/db/repositories/`, `dss/db/migrations/versions/` | 41 bảng lõi, 12 migration (head `b3d71e5a9c20`). Chi tiết: [SCHEMA.md](../database/SCHEMA.md) |
+| Nền tảng lớp học | SQLAlchemy (bộ model riêng `PlatformBase`) | `dss/platform/models.py`, `dss/platform/store.py` | 14 bảng `lp_*`: trường, lớp, bài đánh giá, ngưỡng mức nắm vững của trường, chương trình. Dev dùng SQLite `learning_platform.sqlite3` (`dss/platform/store.py:38-44`) |
 | Bảo mật | Python chuẩn | `dss/security/` (`pseudonymization.py`, `login_throttle.py`, `log_redaction.py`, `upload_security.py`, `prompt_boundary.py`) | Bút danh hoá, chặn đăng nhập dò mật khẩu, che dữ liệu nhạy cảm trong log |
 | Mật khẩu | PBKDF2-HMAC-SHA256, 600.000 vòng | `dss/services/auth_service.py:48-84` | Băm mật khẩu tài khoản nội bộ |
 | Đăng nhập Google | OIDC native của Streamlit (`st.login`) + Authlib (`requirements.txt:96`) | `dss/services/google_signin.py:1,83`, `ops/write_streamlit_secrets.py:1-6` | Đăng nhập bằng Google; cấu hình `[auth]` ghi vào `.streamlit/secrets.toml` khi container khởi động |
@@ -146,7 +146,7 @@ Tên chưa có repository Postgres thì từ chối chạy, không âm thầm qu
 |---|---|---|---|
 | `IDENTITY` | `dss/services/auth_service.py` qua `repository_for` (`persistence_config.py:80-95`) | `users` | ✅ dòng 79 |
 | `LEARNING_PLANS` | `dss/services/learning_plan_history.py:43,164` (production bắt buộc, dòng 43-44) | `recommendations` | ✅ dòng 80 |
-| `PLATFORM` | `dss/platform/store.py:26-30` (production bắt buộc) | 13 bảng `lp_*` | ✅ dòng 81 |
+| `PLATFORM` | `dss/platform/store.py:26-30` (production bắt buộc) | 14 bảng `lp_*` | ✅ dòng 81 |
 | `CMS` | `dss/services/cms_lecture_repository.py:127` | `cms_*` | ✅ dòng 82 |
 | `RAG` | `dss/services/vector_store.py:676` | `rag_documents`, `rag_chunks` | ✅ dòng 83 |
 | `ADMIN_AI_CONFIG` | `dss/services/admin_ai_config.py:38` | `admin_ai_config` | ✅ dòng 86 |
@@ -198,12 +198,12 @@ hành ghi **NOT_VERIFIED**, chưa có máy staging hay production (`docs/operati
 
 | Tài liệu cũ nói | Code hiện tại | Ghi chú |
 |---|---|---|
-| Không có RDBMS; `PgVectorStore` là stub, cả 4 hàm CRUD không chạy SQL thật (`reports/final_ui_functional_audit/FINAL_ARCHITECTURE_TRUTH.md:117-124,128-130`) | Có PostgreSQL, 54 bảng, 11 migration, RLS. `PgVectorStore.add_chunks` chạy SQL thật có `SET LOCAL app.organization_id` (`dss/services/vector_store.py:364-380`) | Đã thêm dòng cảnh báo lỗi thời vào đầu file đó |
+| Không có RDBMS; `PgVectorStore` là stub, cả 4 hàm CRUD không chạy SQL thật (`reports/final_ui_functional_audit/FINAL_ARCHITECTURE_TRUTH.md:117-124,128-130`) | Có PostgreSQL, 55 bảng, 12 migration, RLS. `PgVectorStore.add_chunks` chạy SQL thật có `SET LOCAL app.organization_id` (`dss/services/vector_store.py:364-380`) | Đã thêm dòng cảnh báo lỗi thời vào đầu file đó |
 | Tài khoản chỉ lưu `users.json` vì "chưa có CSDL SQL thật" (docstring cũ của `dss/services/auth_service.py`) | `repository_for("IDENTITY")` dùng bảng `users` khi bật Postgres | Đã sửa docstring trong đợt này |
 | Schema "chưa chuyển app đang chạy sang dùng" (`dss/db/models.py:3-8`) | Nhiều tính năng đã đọc/ghi Postgres khi bật công tắc (mục 5.2) | Chưa sửa (ngoài phạm vi đợt này) |
 | Docstring `dss/services/auth_service.py:27-28`: "KHÔNG phải SSO/OAuth thật" | Đã có đăng nhập Google OIDC (`dss/services/google_signin.py`) | Chưa sửa (ngoài phạm vi đợt này) |
-| Alembic head ví dụ `9f3a1c7d2e46` (`docs/operations/RELEASE_PROCESS.md:17`) | Head thật là `7b9e2c4f1a30`. Code đọc head trực tiếp từ đồ thị migration, không cố định (`dss/db/schema_contract.py:28-44`) | Chỉ ghi nhận, chưa sửa file đó |
-| Runbook sao lưu: Alembic `797f72d1c666`, 27 bảng (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:8-9`) | 11 migration, head `7b9e2c4f1a30`, 54 bảng | Chỉ ghi nhận |
+| Alembic head ví dụ `9f3a1c7d2e46` (`docs/operations/RELEASE_PROCESS.md:17`) | Head thật là `b3d71e5a9c20`. Code đọc head trực tiếp từ đồ thị migration, không cố định (`dss/db/schema_contract.py:28-44`) | Chỉ ghi nhận, chưa sửa file đó |
+| Runbook sao lưu: Alembic `797f72d1c666`, 27 bảng (`docs/operations/BACKUP_RECOVERY_RUNBOOK.md:8-9`) | 12 migration, head `b3d71e5a9c20`, 55 bảng | Chỉ ghi nhận |
 | "9 revisions, RLS FORCE on 34 tables", đề xuất thêm RLS cho `rag_chunks` và `model_metrics` (báo cáo nghiệm thu nội bộ 09/2026 (không công khai)) | 10 revision; RLS trên 50 bảng; `rag_chunks` và `model_metrics` đã có RLS từ `cbae9b411ed5_…py:60-63` | Xem [SCHEMA.md](../database/SCHEMA.md) mục 5 |
 | Thư mục Flask `web-app/` (`docs/planning/TODO.md:11-18`) | Không có thư mục này; UI là Streamlit trong `dss/` | Đã thêm dòng cảnh báo lỗi thời |
 | File `1.1.1.py` (`docs/planning/TODO_progress.md:1,27`) | Không có file này; điểm vào là `run_dss.py` → `dss/main.py` | Đã thêm dòng cảnh báo lỗi thời |

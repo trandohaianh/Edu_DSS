@@ -63,6 +63,10 @@ def _resource_id_for_topic(item: Any, course_id: str, topic_id: str) -> Optional
     return resource_id
 
 
+# Dùng chung với phản hồi sau bài làm (assessment_feedback), cùng một quy tắc học liệu hợp lệ.
+resource_id_for_topic = _resource_id_for_topic
+
+
 def _resources_for_topic(course_id: str, topic_id: str, extra_resources=()) -> List[str]:
     """Return all eligible exact matches in stable order, never a global first N."""
     return sorted(
