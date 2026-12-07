@@ -8,7 +8,7 @@ EduDSS là ứng dụng web Streamlit (Python) hỗ trợ ra quyết định tro
 - Push bình thường; **không force-push** (nhất là `main`). `main` phải luôn chạy được và qua CI.
 - Không commit `.env`, khoá, `.streamlit/secrets.toml`, dữ liệu runtime (`data_warehouse/`, `uploads/`, `models/`), dữ liệu sinh viên thật, tài liệu cá nhân. `pre-commit` và `tools/secret_scan.py` chặn bí mật.
 - Không đưa vào repo nội dung về dự án khác, kế hoạch kinh doanh hay thông tin cá nhân.
-- Nhánh làm việc hiện tại: `fix/concurrency-limits` (đi trước `main` 38 commit, chưa merge).
+- Nhánh làm việc hiện tại: `fix/concurrency-limits` (đi trước `main` 40 commit, chưa merge).
 
 ## Kiến trúc
 ```
@@ -39,7 +39,7 @@ Thư mục → vai trò:
 - `dss/platform/` — 13 bảng `lp_*` (trường, lớp, bài đánh giá, chương trình); SQLite ở dev, bắt buộc PostgreSQL ở production.
 - `dss/security/` — bút danh hoá, chặn dò mật khẩu, kiểm tệp tải lên, che log, ranh giới prompt, trung hoà công thức khi xuất Excel/CSV.
 - `dss/integrations/` — webhook LMS/CMS ký HMAC, LMS/CMS trên PostgreSQL. `dss/styles/main.css` (2.025 dòng) — toàn bộ giao diện, kể cả chế độ tối và khổ điện thoại.
-- Ngoài `dss/`: `tests/` (220 tệp `test_*.py`; con: `e2e/`, `load/`, `security/`, `offline/`, `cache/`…), `ops/` (sao lưu/khôi phục, kiểm migration, tạo admin đầu tiên, pipeline định kỳ), `tools/` (quét bí mật, khoá phụ thuộc, release gate, benchmark, chụp màn hình), `evals/` (đánh giá ML/RAG/an toàn AI có ngưỡng), `simulator/` (LMS/CMS giả lập), `monitoring/` (luật Prometheus, dashboard Grafana), `deploy/{standalone,cloud,production}`, `postgres-init/`, `docker/experimental/`, `reports/` (biên bản theo thời điểm), `ui_reference/` (mockup HTML), `dữ liệu/` (3 CSV mẫu), `static/fonts/` (Be Vietnam Pro, chạy offline).
+- Ngoài `dss/`: `tests/` (221 tệp `test_*.py`; con: `e2e/`, `load/`, `security/`, `offline/`, `cache/`…), `ops/` (sao lưu/khôi phục, kiểm migration, tạo admin đầu tiên, pipeline định kỳ), `tools/` (quét bí mật, khoá phụ thuộc, release gate, benchmark, chụp màn hình), `evals/` (đánh giá ML/RAG/an toàn AI có ngưỡng), `simulator/` (LMS/CMS giả lập), `monitoring/` (luật Prometheus, dashboard Grafana), `deploy/{standalone,cloud,production}`, `postgres-init/`, `docker/experimental/`, `reports/` (biên bản theo thời điểm), `ui_reference/` (mockup HTML), `dữ liệu/` (3 CSV mẫu), `static/fonts/` (Be Vietnam Pro, chạy offline).
 
 Khái niệm cốt lõi:
 - **Chế độ chạy:** `EDUDSS_ENV` = `development`/`test`/`production`; **thiếu biến = production**, fail closed (không tài khoản demo, không dữ liệu mô phỏng). `EDUDSS_MODE` = `DEMO_SYNTHETIC`/`REAL_LMS`/`LOCAL_OFFLINE`. `EDUDSS_PUBLIC_DEMO=1` tắt tài khoản demo.
@@ -115,7 +115,7 @@ $PY = 'D:/KLTN/code/.venv/Scripts/python.exe'      # venv dùng cho dự án nà
 - **Tài liệu lịch sử:** `docs/planning/*` và nhiều tệp `reports/` mô tả bố cục cũ (`app/`, `web-app/`, `1.1.1.py`) — không coi là đặc tả hiện hành. `docs/architecture/ARCHITECTURE.md` §5.2 đã lỗi thời (production nay bật PostgreSQL cho cả 13 kho).
 
 ## Việc đang dở / bước tiếp theo
-- Nhánh `fix/concurrency-limits` (06/12/2026) có 38 commit chưa vào `main`: giới hạn tài nguyên huấn luyện, `CHAY.bat`, compose chạy khi chưa có `.env`, baseline ruff 445, giao diện sinh động + tiêu đề dạng danh từ, thanh trên có tài khoản/đăng xuất/công tắc sáng-tối, nút "☰ Menu" trên điện thoại; cờ `EDUDSS_SKIP_DOTENV`, test SHAP + `ml_provenance`, sửa tài liệu lệch; test đọc mã nguồn đổi sang chạy tab thật, tách `dss/core/models.py`, baseline ruff 438; sửa 5 lỗi (chat Tư vấn AI chạy lại không dừng khi chưa có provider, chat Hướng nghiệp chưa nối với AI, nhãn "Chân dung các nhóm", chú thích "Từ file", cảnh báo giả "ML provenance"; câu hỏi đang gõ ở chat Tư vấn AI nay cũng được khử PII trước khi gửi AI). CI chỉ chạy khi push `main` hoặc có pull request → cần mở PR để CI chạy (cần kiểm đã có PR chưa), chủ dự án nghiệm thu rồi merge.
+- Nhánh `fix/concurrency-limits` (06/12/2026) có 40 commit chưa vào `main`: giới hạn tài nguyên huấn luyện, `CHAY.bat`, compose chạy khi chưa có `.env`, baseline ruff 445, giao diện sinh động + tiêu đề dạng danh từ, thanh trên có tài khoản/đăng xuất/công tắc sáng-tối, nút "☰ Menu" trên điện thoại; cờ `EDUDSS_SKIP_DOTENV`, test SHAP + `ml_provenance`, sửa tài liệu lệch; test đọc mã nguồn đổi sang chạy tab thật, tách `dss/core/models.py`, baseline ruff 438; sửa 5 lỗi (chat Tư vấn AI chạy lại không dừng khi chưa có provider, chat Hướng nghiệp chưa nối với AI, nhãn "Chân dung các nhóm", chú thích "Từ file", cảnh báo giả "ML provenance"; câu hỏi đang gõ ở chat Tư vấn AI và trang Giải thích bài học nay cũng được khử PII trước khi gửi AI). CI chỉ chạy khi push `main` hoặc có pull request → cần mở PR để CI chạy (cần kiểm đã có PR chưa), chủ dự án nghiệm thu rồi merge.
 - Thử giao diện trên điện thoại thật: chưa làm (`docs/testing/STEP8_SYSTEM_TEST_REPORT.md` §5).
 - Tách tiếp các tệp > 800 dòng (`reports/BO_KHUNG_DU_AN.md` §7, §13): `dss/tabs/ai_advisor.py` 1.938, `dss/tabs/eda.py` 1.493, `advisory.py` 1.154, `ml_hub.py` 1.142, `dss/core/warehouse.py` 1.136, `clustering.py` 1.123, `auth_service.py` 1.112… Bước đầu: bỏ `import *` trong tab (test của các tab nay chạy tab thật nên không vỡ giả khi tách).
 - Giảm baseline ruff 438: import thừa, `zip(strict=)`, đợt UP006/UP045 (~1.200 chỗ) làm commit riêng.

@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from dss.core.data_root import get_data_root
 from dss.core.file_lock import InterProcessLock
 from dss.core.target_utils import is_id_like
-from dss.services import citation_service, prompt_security
+from dss.services import citation_service, privacy_service, prompt_security
 from dss.services import cms_lecture_repository as cms_repository
 from dss.services import learning_explainer_policy as policy
 from dss.services.learning_explainer_policy import CMS_ONLY, CMS_PLUS_SUPPLEMENTARY, NO_CMS_CONTENT_MESSAGE
@@ -470,7 +470,9 @@ def generate_explanation(
         system_instructions=system_prompt,
         student_context=f"Đang học bài: {lesson.title} (môn {course_id})",
         retrieved_chunks=chunks,
-        user_query=question,
+        # Câu hỏi (và câu trả lời gợi mở Socratic) là văn bản sinh viên gõ tự do: khử email/SĐT/mã số/tên
+        # trước khi gửi nhà cung cấp AI, như chat Tư vấn AI. Truy xuất bài giảng ở trên chạy cục bộ.
+        user_query=privacy_service.sanitize_conversation_turn_for_provider(question),
     )
 
     from dss.services import llm_service
