@@ -22,7 +22,7 @@ Trình duyệt ─HTTPS─▶ Caddy (deploy/*) ─HTTP+WebSocket 8501─▶ mộ
 ```
 Thư mục → vai trò:
 - `run_dss.py` — điểm vào; gắn che bí mật trong log, mã theo dõi mỗi lượt chạy lại; `EDUDSS_PROFILE_DIR` để đo cProfile.
-- `dss/main.py` (961 dòng) — khung app: khởi động, đăng nhập, cổng đồng ý, thanh trên, điều hướng, gọi tab.
+- `dss/main.py` (963 dòng) — khung app: khởi động, đăng nhập, cổng đồng ý, thanh trên, điều hướng, gọi tab.
 - `dss/config.py` — nơi duy nhất nạp `.env`; cờ thư viện tuỳ chọn `*_AVAILABLE`; chế độ sáng/tối.
 - `dss/tabs/` (24 tệp) — mỗi trang một module: `ai_advisor` (Trợ lý AI, cấu hình AI), `eda` (khám phá dữ liệu), `ml_hub` (huấn luyện, dự đoán), `clustering` (phân cụm, gợi ý), `advisory` (tư vấn, hướng nghiệp), `dashboard`, `home`, `warehouse_tab` (kho dữ liệu, Model Registry), `knowledge_base` (tài liệu RAG, duyệt tài liệu), `learning_explainer_tab`, `lecturer_pages` (3 trang giảng viên), `classroom_tab` (lớp học; phần phản hồi sau bài làm và ngưỡng mức nắm vững ở `assessment_feedback_view`), `programs_tab`, `admin_settings` (cài đặt, người dùng, tích hợp LMS), `admin_reports`, `evaluation_report`, `engine_advisor`, `university_onboarding_tab`, `learning_plan_workspace`, `consultation_history`, `top_bar` (tài khoản, đăng xuất, công tắc sáng/tối), `loading_screen`, `ui_kit` (thành phần dùng chung, luôn escape HTML).
 - `dss/services/` (85 tệp), theo nhóm:
@@ -118,7 +118,7 @@ $PY = 'D:/KLTN/code/.venv/Scripts/python.exe'      # venv dùng cho dự án nà
 ## Việc đang dở / bước tiếp theo
 - Nhánh `fix/concurrency-limits` (08/12/2026) có 42 commit chưa vào `main`, đang ở PR #1: giới hạn tài nguyên huấn luyện, `CHAY.bat`, compose chạy khi chưa có `.env`, baseline ruff 445, giao diện sinh động + tiêu đề dạng danh từ, thanh trên có tài khoản/đăng xuất/công tắc sáng-tối, nút "☰ Menu" trên điện thoại; cờ `EDUDSS_SKIP_DOTENV`, test SHAP + `ml_provenance`, sửa tài liệu lệch; test đọc mã nguồn đổi sang chạy tab thật, tách `dss/core/models.py`, baseline ruff 438; sửa 5 lỗi (chat Tư vấn AI chạy lại không dừng khi chưa có provider, chat Hướng nghiệp chưa nối với AI, nhãn "Chân dung các nhóm", chú thích "Từ file", cảnh báo giả "ML provenance"; câu hỏi đang gõ ở chat Tư vấn AI và trang Giải thích bài học nay cũng được khử PII trước khi gửi AI); trang Lớp học có phản hồi sau bài làm (commit `2477180`, migration `b3d71e5a9c20`). CI chạy khi push `main` hoặc có pull request; máy dev không có `gh`, xem CI ở tab Checks của PR #1. Còn: mô tả PR #1 chưa nhắc tính năng phản hồi sau bài làm; migration `b3d71e5a9c20` chưa chạy trên PostgreSQL thật; chủ dự án nghiệm thu rồi merge.
 - Thử giao diện trên điện thoại thật: chưa làm (`docs/testing/STEP8_SYSTEM_TEST_REPORT.md` §5).
-- Tách tiếp các tệp > 800 dòng (`reports/BO_KHUNG_DU_AN.md` §7, §13): `dss/tabs/ai_advisor.py` 1.938, `dss/tabs/eda.py` 1.493, `advisory.py` 1.154, `ml_hub.py` 1.142, `dss/core/warehouse.py` 1.136, `clustering.py` 1.123, `auth_service.py` 1.112… Bước đầu: bỏ `import *` trong tab (test của các tab nay chạy tab thật nên không vỡ giả khi tách).
+- Tách tiếp các tệp > 800 dòng (`reports/BO_KHUNG_DU_AN.md` §7, §13): `dss/tabs/ai_advisor.py` 1.947, `dss/tabs/eda.py` 1.493, `advisory.py` 1.152, `ml_hub.py` 1.142, `dss/core/warehouse.py` 1.140, `clustering.py` 1.124, `auth_service.py` 1.112… Bước đầu: bỏ `import *` trong tab (test của các tab nay chạy tab thật nên không vỡ giả khi tách).
 - Giảm baseline ruff 438: import thừa, `zip(strict=)`, đợt UP006/UP045 (~1.200 chỗ) làm commit riêng.
 - Chờ chủ dự án quyết: RPO/RTO để nghiệm thu; AC-ML-11/12 có chặn bàn giao không; nâng Streamlit để vá Pillow; luật sư duyệt `docs/legal/PRIVACY_NOTICE_DRAFT.md`.
 - `docs/requirements/ACCEPTANCE_CRITERIA.md` (soạn 21/11) còn 13 tiêu chí "Chưa có bằng chứng"; một số có thể đã làm ở bước 8–9 (cần kiểm).
@@ -132,6 +132,7 @@ $PY = 'D:/KLTN/code/.venv/Scripts/python.exe'      # venv dùng cho dự án nà
 - `README.md` — tổng quan, cài đặt, biến môi trường quan trọng, giới hạn.
 - `docs/DECISIONS.md` — 8 quyết định kỹ thuật: vấn đề, phương án, đánh đổi, hướng tiếp.
 - `docs/CONVENTIONS.md` — quy ước đặt tên, CSDL, biến môi trường, nhánh, commit.
+- `docs/TRANG_THAI_10_BUOC.md` — trạng thái 10 bước ngày 08/12/2026, việc còn thiếu, kết quả test/eval lần rà soát.
 - `docs/architecture/ARCHITECTURE.md` — thành phần, hai chế độ lưu, các cách triển khai.
 - `docs/architecture/STEP9_FILE_STORES_TO_POSTGRES.md` — đưa kho tệp vào PostgreSQL.
 - `docs/database/SCHEMA.md` — 55 bảng, RLS, chuỗi migration.

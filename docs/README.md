@@ -14,6 +14,7 @@
 | `ux/` | Bản đồ màn hình theo vai trò (`SCREEN_MAP.md`, bản nháp). |
 | `DECISIONS.md` | 8 quyết định kỹ thuật chính, mỗi quyết định gồm: vấn đề, phương án đã cân nhắc, lý do chọn, ưu và hạn chế, nếu làm tiếp sẽ đổi gì. |
 | `CONVENTIONS.md` | Quy tắc đặt tên, lint/format, nhánh và commit. |
+| `TRANG_THAI_10_BUOC.md` | Trạng thái theo quy trình 10 bước (08/12/2026): bằng chứng, việc còn thiếu, 13 tiêu chí chưa có bằng chứng, kết quả chạy test/eval. |
 
 Báo cáo kiểm thử/nghiệm thu nằm ở `../reports/`. Các báo cáo đó là bản chụp tại thời điểm viết;
 một số đường dẫn cũ trong đó đã được cập nhật sang vị trí mới trong `docs/`.
