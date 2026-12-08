@@ -9,36 +9,71 @@ tab (ai_advisor_tab, clustering_hybrid_tab, file_prediction_tab,
 student_advisory_tab) nhận `current_student_id` qua tham số hàm và tin thẳng —
 an toàn CHỈ KHI bất biến "1 nơi gán duy nhất, ngay sau auth" này còn đúng.
 
-Test ở đây khoá lại bất biến đó bằng kiểm tra tĩnh (grep mã nguồn) — nếu sau
-này có ai thêm 1 nơi gán `current_student_id` khác (vd. từ URL query param cho
-mục đích debug) mà quên xác thực, test này FAIL ngay, thay vì âm thầm mở lại
-đúng lỗ hổng Critical đã sửa ở Phase 1. Phần hành vi end-to-end thật (đăng
-nhập SV001, xác nhận không thấy dữ liệu SV002 trên UI) nằm ở
-tests/e2e/test_role_flows.py — cần trình duyệt thật, không hợp lý kiểm ở tầng
-unit vì ai_advisor_tab/clustering_hybrid_tab render trực tiếp qua st.*.
+Test ở đây khoá lại bất biến đó theo hai lớp: (1) quét cây cú pháp (ast) toàn bộ dss/ — nếu sau này có
+ai thêm 1 nơi gán `current_student_id` khác (vd. từ URL query param cho mục đích debug) mà quên xác thực,
+test FAIL ngay, thay vì âm thầm mở lại đúng lỗ hổng Critical đã sửa ở Phase 1; (2) chạy thật `dss/main.py`
+bằng AppTest với đăng nhập giả để kiểm giá trị sau đăng nhập luôn lấy từ danh tính đã xác thực. Phần
+end-to-end trên trình duyệt thật (đăng nhập SV001, xác nhận không thấy dữ liệu SV002) nằm ở
+tests/e2e/test_role_flows.py.
 """
 
 from __future__ import annotations
 
-import re
+import ast
 from pathlib import Path
 
 import streamlit as st
 
+from tests.fixtures.main_app_d import STUDENT, run_main
+
 _APP_ROOT = Path(__file__).resolve().parent.parent
-_ASSIGNMENT_PATTERN = re.compile(r'session_state\s*\[\s*["\']current_student_id["\']\s*\]\s*=')
+_KEY = "current_student_id"
+
+
+def _is_session_state(node: ast.AST) -> bool:
+    """`st.session_state`, `session_state` hoặc bí danh `ss` (main.py dùng `ss = st.session_state`)."""
+    name = node.attr if isinstance(node, ast.Attribute) else getattr(node, "id", "")
+    return name in ("session_state", "ss")
+
+
+def _is_key(node: ast.AST | None) -> bool:
+    return isinstance(node, ast.Constant) and node.value == _KEY
+
+
+def _writes_current_student_id(node: ast.AST) -> bool:
+    """Gán `session_state["current_student_id"]`, `session_state.current_student_id` hoặc gọi
+    `session_state.setdefault/__setitem__("current_student_id", ...)`."""
+    targets: list[ast.AST] = []
+    if isinstance(node, ast.Assign):
+        targets = list(node.targets)
+    elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+        targets = [node.target]
+    for target in targets:
+        if isinstance(target, ast.Subscript) and _is_session_state(target.value) and _is_key(target.slice):
+            return True
+        if isinstance(target, ast.Attribute) and target.attr == _KEY and _is_session_state(target.value):
+            return True
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in ("setdefault", "__setitem__")
+        and _is_session_state(node.func.value)
+        and bool(node.args)
+        and _is_key(node.args[0])
+    )
 
 
 def _find_assignment_sites():
     sites = []
-    for py_file in (_APP_ROOT / "dss").rglob("*.py"):
-        text = py_file.read_text(encoding="utf-8")
-        for m in _ASSIGNMENT_PATTERN.finditer(text):
-            line_no = text.count("\n", 0, m.start()) + 1
-            sites.append((py_file.relative_to(_APP_ROOT), line_no, text.splitlines()[line_no - 1]))
+    for py_file in sorted((_APP_ROOT / "dss").rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if _writes_current_student_id(node):
+                sites.append((py_file.relative_to(_APP_ROOT).as_posix(), node.lineno))
     return sites
 
 
+# Giữ dạng đọc mã nguồn: bất biến "chỉ một nơi ghi current_student_id" phủ cả những module chưa chạy tới.
 def test_current_student_id_has_exactly_one_assignment_site():
     """Bất biến cốt lõi cho cách ly dữ liệu Sinh viên: CHỈ 1 nơi được phép gán
     session_state['current_student_id'] trong toàn bộ dss/ — nếu số này > 1,
@@ -46,24 +81,29 @@ def test_current_student_id_has_exactly_one_assignment_site():
     cho pass lại (không được tự ý sửa test để pass)."""
     sites = _find_assignment_sites()
     assert len(sites) == 1, f"Có {len(sites)} nơi gán current_student_id, cần rà soát: {sites}"
+    assert sites[0][0] == "dss/main.py", sites
 
 
-def test_current_student_id_assignment_site_is_in_main_immediately_after_login():
-    sites = _find_assignment_sites()
-    path, line_no, line_text = sites[0]
-    assert str(path) in ("dss\\main.py", "dss/main.py")
-    assert '_user.get("student_id")' in line_text or "_user.get('student_id')" in line_text
-
-    # Xác nhận dòng gán này nằm SAU lời gọi render_login_gate() + chặn st.stop()
-    # khi None — không phải 1 khối code tách biệt có thể bị bỏ qua.
-    main_src = (_APP_ROOT / "dss" / "main.py").read_text(encoding="utf-8")
-    login_gate_idx = main_src.index("render_login_gate()")
-    assignment_idx = main_src.index('st.session_state["current_student_id"]')
-    stop_idx = main_src.index("st.stop()")
-    assert login_gate_idx < stop_idx < assignment_idx, (
-        "Thứ tự phải là: gọi render_login_gate() -> st.stop() nếu None -> mới gán current_student_id "
-        "(nếu đảo thứ tự, có thể gán được giá trị TRƯỚC KHI xác thực xong)"
+def test_current_student_id_is_set_from_authenticated_identity_after_login(monkeypatch, tmp_path):
+    """Sau đăng nhập, current_student_id luôn là mã SV của danh tính đã xác thực (ghi đè giá trị cũ còn sót trong
+    phiên), và đó là giá trị các trang nhận được. Chưa đăng nhập thì không gán gì, không dựng trang nào."""
+    at, calls = run_main(
+        monkeypatch,
+        tmp_path,
+        role=STUDENT,
+        username="sv1",
+        student_id="SV1",
+        session={_KEY: "SV999"},  # giá trị cũ còn sót (vd. từ một lượt dùng trước trên cùng trình duyệt)
     )
+    assert not at.exception, at.exception
+    assert at.session_state[_KEY] == "SV1"
+    ((_args, home_kwargs),) = calls["render_home_tab"]
+    assert home_kwargs["current_student_id"] == "SV1"
+
+    anon, anon_calls = run_main(monkeypatch, tmp_path, role=STUDENT, logged_in=False)
+    assert not anon.exception, anon.exception
+    assert _KEY not in anon.session_state
+    assert not {"render_home_tab", "subscription_gate", "generate_data"} & set(anon_calls)
 
 
 # ---------------------------------------------------------------------------

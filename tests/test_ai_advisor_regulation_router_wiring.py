@@ -1,49 +1,41 @@
-"""OVERNIGHT AUTONOMOUS PRODUCTION CLOSURE — Phần 9-10: xác nhận
-ai_advisor.py THẬT SỰ gọi ai_router.build_regulation_lookup_reply() trong
-luồng chat để chặn LLM tự đoán quy chế, không chỉ tồn tại như module cô lập
-(source inspection — đúng quy ước dự án cho code UI Streamlit khó test trực
-tiếp qua widget thật, cùng mẫu test_ai_advisor_gpa_router_wiring.py)."""
+"""Câu hỏi về QUY CHẾ ĐANG ÁP DỤNG trong khung chat Tư vấn AI phải được Router chặn và trả lời bằng
+`ai_router.build_regulation_lookup_reply` (câu trả lời xác định, trung thực khi chưa tra cứu được) — LLM không có
+cơ hội tự đoán quy chế: không truy xuất RAG, không gọi LLM Gateway.
+
+Chạy tab thật bằng AppTest với Gateway/RAG giả ghi lại lời gọi (tests/fixtures/ai_advisor_app.py)."""
 
 from __future__ import annotations
 
-import inspect
+import pytest
 
-from dss.tabs import ai_advisor
+from dss.services import ai_router
+from tests.fixtures.ai_advisor_app import GENERAL_QUESTION, advisor_session
 
-
-def test_ai_advisor_tab_calls_regulation_lookup_before_llm_gateway_for_chat():
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    assert "ai_router.build_regulation_lookup_reply(_question)" in source
-    assert "INTENT_REGULATION_LOOKUP" in source
-
-    idx_regulation_call = source.index("ai_router.build_regulation_lookup_reply(_question)")
-    idx_gateway_chat_call = source.index('request_type="advisor_chat"')
-    assert idx_regulation_call < idx_gateway_chat_call, (
-        "build_regulation_lookup_reply() phải chạy TRƯỚC LLMGateway.stream_generate() "
-        "cho luồng chat — nếu không, LLM vẫn có cơ hội tự đoán quy chế trước khi bị chặn."
-    )
+REGULATION_QUESTION = "Quy chế nào đang áp dụng cho em?"
 
 
-def test_regulation_reply_short_circuits_before_rag_and_llm_call():
-    """Khi router phát hiện REGULATION_LOOKUP và có câu trả lời xác định
-    (_regulation_reply is not None -> góp vào _router_short_circuit_reply),
-    code PHẢI st.rerun() ngay — không rơi tiếp xuống RAG retrieval/LLM
-    Gateway (nơi LLM có thể tự đoán quy chế)."""
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    idx_short_circuit = source.index("if _router_short_circuit_reply is not None:")
-    block = _if_body(source, idx_short_circuit)
-    assert "st.rerun()" in block
+@pytest.fixture(scope="module")
+def chat():
+    with advisor_session(answer="LLM đoán: em áp dụng quy chế 2021") as harness:
+        regulation_turn = harness.turn(REGULATION_QUESTION)
+        general_turn = harness.turn(GENERAL_QUESTION, regulation_turn.at)
+        yield regulation_turn, general_turn
 
 
-def _if_body(source: str, idx: int) -> str:
-    """Thân của câu lệnh `if` bắt đầu tại idx: các dòng thụt sâu hơn dòng `if`.
-    Dựa vào thụt lề thay vì số ký tự cố định, nên không vỡ khi mã được format lại."""
-    lines = source[idx:].splitlines()
-    head = source[:idx].rsplit("\n", 1)[-1] + lines[0]
-    indent = len(head) - len(head.lstrip())
-    body = [lines[0]]
-    for line in lines[1:]:
-        if line.strip() and len(line) - len(line.lstrip()) <= indent:
-            break
-        body.append(line)
-    return "\n".join(body)
+def test_regulation_question_is_answered_by_router_without_calling_llm_gateway(chat):
+    regulation_turn, general_turn = chat
+    reply = regulation_turn.reply
+    assert reply["route"] == ai_router.INTENT_REGULATION_LOOKUP
+    assert reply["content"] == ai_router.build_regulation_lookup_reply(REGULATION_QUESTION)
+    assert "Phòng Đào tạo" in reply["content"]
+    assert "2021" not in reply["content"]
+    assert regulation_turn.gateway_calls == []
+    assert len(general_turn.gateway_calls) == 1, "Đối chứng: câu hỏi thường vẫn tới LLM Gateway giả"
+
+
+def test_regulation_reply_short_circuits_before_rag_and_llm_call(chat):
+    regulation_turn, general_turn = chat
+    assert regulation_turn.rag_calls == []
+    assert [m["role"] for m in regulation_turn.history] == ["user", "assistant"]
+    assert any("Phòng Đào tạo" in text for text in regulation_turn.texts)
+    assert len(general_turn.rag_calls) == 1

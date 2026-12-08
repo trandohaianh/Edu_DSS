@@ -50,8 +50,7 @@ ignore = [
 unfixable = ["F401", "F841"]
 
 [tool.ruff.lint.per-file-ignores]
-# Các tab Streamlit cũ dùng `from dss.config import *` / `from dss.core.models import *`.
-"dss/core/models.py" = ["F403", "F405"]
+# Các tab Streamlit cũ dùng `from dss.config import *`.
 "dss/tabs/{admin_reports,advisory,clustering,consultation_history,dashboard,home,knowledge_base,learning_explainer_tab,ml_hub,warehouse_tab}.py" = ["F403", "F405"]
 # Import có điều kiện / sau khi chỉnh sys.path hoặc warnings là cố ý.
 "dss/**" = ["E402"]

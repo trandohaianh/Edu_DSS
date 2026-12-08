@@ -110,6 +110,8 @@ def test_student_submits_real_attempt_marks_progress_reopens_and_retests(workspa
     _button(app, "Nộp bài và cập nhật kế hoạch").click().run(timeout=30)
     assert not app.exception and not app.error
     assert any("10/10" in item.value for item in app.success)
+    # Sau lượt mới, phần kết quả mặc định là lượt mới nhất.
+    assert (app.metric[0].label, app.metric[0].value) == ("Điểm", "10/10")
     assert not any(button.label == "Bắt đầu lượt làm tiếp theo" for button in app.button)
     plans = learning.list_my_plans(workspace["student"], workspace["class"]["id"])
     assert [plan["version"] for plan in plans] == [2, 1]
@@ -120,6 +122,8 @@ def test_student_submits_real_attempt_marks_progress_reopens_and_retests(workspa
 def test_form_requires_all_answers_and_next_attempt_resets_radio_values(workspace):
     _publish(workspace)
     app = _app()
+    # Số câu phải hiện được để đối chiếu với "Câu 2 · ..." ở phần kết quả ("1. ..." bị Markdown nuốt thành danh sách).
+    assert [radio.label for radio in app.radio] == ["Câu 1: Question 1", "Câu 2: Question 2"]
     _button(app, "Nộp bài và cập nhật kế hoạch").click().run(timeout=30)
     assert any("trả lời đủ" in item.value for item in app.warning)
     assert learning.list_my_attempts(workspace["student"], workspace["class"]["id"]) == []
@@ -139,7 +143,7 @@ def test_student_can_reopen_results_and_progress_for_closed_class(workspace):
     classes.set_class_status(workspace["admin"], workspace["class"]["id"], "closed")
     app = _app()
     assert not app.radio
-    assert any(item.value == "Kết quả đã lưu" for item in app.subheader)
+    assert any(item.value == "Kết quả bài làm" for item in app.subheader)
     assert len(app.checkbox) == 2
     app.checkbox[0].check().run(timeout=30)
     assert not app.exception and not app.error
@@ -245,3 +249,61 @@ def test_teacher_can_compose_questions_using_plain_fields(workspace, monkeypatch
     rows = learning.list_assessments(workspace["teacher"], workspace["class"]["id"])
     assert len(rows) == 1 and rows[0]["status"] == "draft"
     assert rows[0]["questions"][0]["correct_answer_index"] == 0
+
+
+def _texts(app):
+    values = []
+    for kind in ("markdown", "caption", "info", "success", "warning", "subheader"):
+        values += [str(item.value) for item in getattr(app, kind)]
+    return values + [item.label for item in app.expander]
+
+
+def test_student_sees_wrong_questions_and_answer_key_only_after_assessment_closes(workspace):
+    assessment = _publish(workspace)
+    learning.submit_attempt(workspace["student"], assessment["id"], [1, 0], "first")
+    app = _app()
+    assert any(item.value == "Kết quả bài làm" for item in app.subheader)
+    labels = [item.label for item in app.expander]
+    assert "Câu 1 · sources" in labels and "Câu 2 · cases" in labels
+    texts = _texts(app)
+    assert any("Đã dùng 1/2 lượt" in text for text in texts)
+    assert not any("Teacher-only explanation" in text or "Đáp án đúng" in text for text in texts)
+    learning.close_assessment(workspace["teacher"], assessment["id"])
+    texts = _texts(_app())
+    assert any("Teacher-only explanation" in text for text in texts)
+    assert any("Đáp án đúng" in text for text in texts)
+
+
+def test_student_roadmap_puts_weakest_topic_first_with_review_date(workspace):
+    from datetime import datetime, timedelta
+
+    questions = [
+        dict(question_id="q1", topic_id="cases", text="Q1", options=["A", "B"], correct_answer_index=1),
+        dict(question_id="q2", topic_id="sources", text="Q2", options=["A", "B"], correct_answer_index=0),
+        dict(question_id="q3", topic_id="sources", text="Q3", options=["A", "B"], correct_answer_index=0),
+    ]
+    draft = learning.create_assessment(workspace["teacher"], workspace["class"]["id"], "Roadmap", questions)
+    learning.publish_assessment(workspace["teacher"], draft["id"])
+    result = learning.submit_attempt(workspace["student"], draft["id"], [0, 1, 1], "roadmap")
+    texts = _texts(_app())
+    first = next(i for i, text in enumerate(texts) if "Bước 1 · sources" in text)
+    second = next(i for i, text in enumerate(texts) if "Bước 2 · cases" in text)
+    assert first < second
+    due = datetime.fromisoformat(result["attempt"]["submitted_at"]) + timedelta(days=7)
+    assert any("Mốc kiểm tra lại" in text and due.strftime("%d/%m/%Y") in text for text in texts)
+
+
+def test_school_admin_sets_mastery_thresholds_from_classroom_tab(workspace, monkeypatch):
+    from dss.services import assessment_feedback as feedback
+
+    monkeypatch.setattr(ui, "current_actor", lambda: workspace["admin"])
+    app = _app()
+    next(item for item in app.number_input if item.key == "mastery_not_met_below").set_value(5.0)
+    next(item for item in app.number_input if item.key == "mastery_mastered_from").set_value(7.5)
+    _button(app, "Lưu ngưỡng").click().run(timeout=30)
+    assert not app.exception and not app.error
+    assert feedback.get_mastery_thresholds(workspace["admin"]) == {
+        "not_met_below": 5.0,
+        "mastered_from": 7.5,
+        "is_default": False,
+    }

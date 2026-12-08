@@ -24,12 +24,15 @@ services:
     image: pgvector/pgvector:pg16
     container_name: edudss-postgres
     profiles: ["db", "integration-ab"]
+    # Mật khẩu rỗng không qua được: ảnh postgres từ chối khởi tạo khi POSTGRES_PASSWORD rỗng,
+    # postgres-init/01-app-role.sh dừng khi POSTGRES_APP_PASSWORD rỗng. Không dùng ${VAR:?} ở đây
+    # vì compose kiểm tra cả tệp, làm hỏng `docker compose up` chỉ chạy streamlit khi chưa có .env.
     environment:
       - POSTGRES_DB=${DB_NAME:-edudss_db}
       - POSTGRES_USER=${DB_USER:-edudss}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:?set DB_PASSWORD in .env before starting the db profile}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-}
       - POSTGRES_APP_USER=${DB_APP_USER:-edudss_app}
-      - POSTGRES_APP_PASSWORD=${DB_APP_PASSWORD:?set DB_APP_PASSWORD for the integration profile}
+      - POSTGRES_APP_PASSWORD=${DB_APP_PASSWORD:-}
     # C1.1: chỉ lắng nghe trên loopback theo mặc định (dev). KHÔNG dùng file này
     # cho production — xem deploy/production/ (PostgreSQL không publish cổng nào).
     ports:

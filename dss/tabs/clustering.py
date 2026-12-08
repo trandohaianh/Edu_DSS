@@ -650,25 +650,26 @@ def clustering_hybrid_tab(df, wh=None, role="Giảng viên / CVHT", current_stud
                     col_desc1, col_desc2 = st.columns(2)
                     with col_desc1:
                         if strengths:
-                            st.success(f"**Điểm mạnh:** {', '.join(strengths[:3])}")
+                            st.success(f"**Điểm mạnh:** {', '.join(feature_label(c) for c in strengths[:3])}")
                         else:
                             st.info("**Điểm mạnh:** Không có điểm nổi bật")
                     with col_desc2:
                         if weaknesses:
-                            st.warning(f"**Điểm yếu:** {', '.join(weaknesses[:3])}")
+                            st.warning(f"**Điểm yếu:** {', '.join(feature_label(c) for c in weaknesses[:3])}")
                         else:
                             st.info("**Điểm yếu:** Không có điểm yếu rõ ràng")
-                    st.markdown("**Giá trị trung bình các features:**")
+                    st.markdown("**Giá trị trung bình các chỉ số:**")
                     for feature in selected_cols[:5]:
                         cluster_val = cluster_avg_features[feature]
                         overall_val = overall_avg[feature]
+                        label = feature_label(feature)
                         diff_pct = ((cluster_val - overall_val) / overall_val * 100) if overall_val != 0 else 0
                         if diff_pct > 5:
-                            st.markdown(f"- **{feature}:** {cluster_val:.2f} (↑ {diff_pct:.1f}% so với TB)")
+                            st.markdown(f"- **{label}:** {cluster_val:.2f} (↑ {diff_pct:.1f}% so với TB)")
                         elif diff_pct < -5:
-                            st.markdown(f"- **{feature}:** {cluster_val:.2f} (↓ {abs(diff_pct):.1f}% so với TB)")
+                            st.markdown(f"- **{label}:** {cluster_val:.2f} (↓ {abs(diff_pct):.1f}% so với TB)")
                         else:
-                            st.markdown(f"- **{feature}:** {cluster_val:.2f} (≈ TB)")
+                            st.markdown(f"- **{label}:** {cluster_val:.2f} (≈ TB)")
 
         st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 

@@ -806,7 +806,9 @@ class AiTokenUsage(Base):
     estimated_cost: Mapped[float] = mapped_column(Float, nullable=False)
     # Bước 9 (22/11/2026, migration 7b9e2c4f1a30): trước đây chỉ bản lưu tệp có 3 trường này.
     cache_hit: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    usage_source: Mapped[str] = mapped_column(String(16), nullable=False, default="estimated", server_default="estimated")
+    usage_source: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="estimated", server_default="estimated"
+    )
     thinking_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 

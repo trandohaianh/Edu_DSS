@@ -153,11 +153,23 @@ def _load_users() -> dict[str, UserRecord]:
                 break
             offset += 1000
         return users
+    users = _read_users_file()
+    if users:
+        return users
+    # Tệp chưa có / rỗng: việc tạo tài khoản mặc định GHI tệp, nên phải đọc lại và ghi DƯỚI khoá — trước đây
+    # một lời gọi chỉ-đọc (vd. tìm theo email) ghi không khoá, đè mất tài khoản luồng khác vừa tạo.
+    with _local_accounts_lock:
+        users = _read_users_file()
+        if not users:
+            _seed_default_accounts_into(users)
+        return users
+
+
+def _read_users_file() -> dict[str, UserRecord]:
+    """Đọc users.json ({} nếu chưa có). Tệp hỏng -> AccountStoreCorrupted (không bao giờ ghi đè)."""
     users_path = _users_path()
     if not users_path.exists():
-        users: dict[str, UserRecord] = {}
-        _seed_default_accounts_into(users)
-        return users
+        return {}
     try:
         with open(users_path, encoding="utf-8") as f:
             users = json.load(f)
@@ -171,8 +183,6 @@ def _load_users() -> dict[str, UserRecord]:
         ) from exc
     if not isinstance(users, dict):
         raise AccountStoreCorrupted("Kho tài khoản không đúng định dạng. Liên hệ quản trị viên.")
-    if not users:
-        _seed_default_accounts_into(users)
     return users
 
 
@@ -198,18 +208,21 @@ def _save_users(users: dict[str, UserRecord]) -> None:
     users_path = _users_path()
     users_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = users_path.with_suffix(f".tmp_{os.urandom(6).hex()}")
-    try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(users, f, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, users_path)
-    except Exception as e:
-        if tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
-        _logger.error("Ghi atomic file users thất bại: %s", e, exc_info=True)
-        raise
+    # Khoá lồng được (RLock + đếm độ sâu): nơi gọi đọc-sửa-ghi đã giữ khoá thì không tốn thêm gì; nếu lỡ có
+    # nơi ghi không khoá thì ít nhất các lần GHI không chen nhau.
+    with _local_accounts_lock:
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(users, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_path, users_path)
+        except Exception as e:
+            if tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+            _logger.error("Ghi atomic file users thất bại: %s", e, exc_info=True)
+            raise
 
 
 # Quản lý khóa tài khoản do brute-force đăng nhập (Mục 27). C1.1: trạng thái lưu

@@ -88,6 +88,22 @@ def require_school_writes(session, actor: Actor):
     return min(caps) if caps else None
 
 
+def ensure_own_school(session, actor: Actor) -> School:
+    """Trả về dòng trường của Admin; tạo nếu chưa có (chỉ trường của chính mình)."""
+    _admin(actor)
+    school = session.get(School, actor.school_id)
+    if school is None:
+        # A dedicated-school administrator may establish only their own
+        # school metadata. Cross-school provisioning is a separate service.
+        school = School(
+            id=actor.school_id,
+            name=os.environ.get("EDUDSS_ORGANIZATION_NAME", "").strip() or f"School {actor.school_id}",
+        )
+        session.add(school)
+        session.flush()
+    return school
+
+
 def _active_class(classroom):
     if classroom.status != "active":
         raise PermissionError("This class is closed for new learning operations.")
@@ -133,16 +149,7 @@ def create_class(actor: Actor, code: str, course_id: str, title: str, term: str)
         term=_text(term, "term"),
     )
     with platform_session(actor.school_id, write=True, actor=actor) as session:
-        school = session.get(School, actor.school_id)
-        if school is None:
-            # A dedicated-school administrator may establish only their own
-            # school metadata. Cross-school provisioning is a separate service.
-            school = School(
-                id=actor.school_id,
-                name=os.environ.get("EDUDSS_ORGANIZATION_NAME", "").strip() or f"School {actor.school_id}",
-            )
-            session.add(school)
-            session.flush()
+        ensure_own_school(session, actor)
         require_school_writes(session, actor)
         existing = session.scalar(
             select(Classroom).where(

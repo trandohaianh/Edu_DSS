@@ -270,4 +270,21 @@ class AuditEvent(PlatformBase):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
+class SchoolSetting(PlatformBase):
+    """Cài đặt đánh giá của một trường: hai mốc chia ba mức nắm vững theo chủ đề (thang 10)."""
+
+    __tablename__ = "lp_school_settings"
+    __table_args__ = (
+        CheckConstraint(
+            "not_met_below > 0 AND not_met_below < mastered_from AND mastered_from <= 10",
+            name="ck_lp_school_settings_mastery",
+        ),
+    )
+    school_id: Mapped[str] = mapped_column(ForeignKey("lp_schools.id", ondelete="CASCADE"), primary_key=True)
+    not_met_below: Mapped[float] = mapped_column(Float, nullable=False)
+    mastered_from: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 PLATFORM_TABLES = tuple(PlatformBase.metadata.sorted_tables)

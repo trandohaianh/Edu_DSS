@@ -3,7 +3,10 @@
 displays it verbatim as "Độ tin cậy kế hoạch: 85%" — presenting a fixed literal
 as if it were a measured/calibrated confidence score. Distinct from E-5
 (`DiagnosisEngine` hypothesis confidence), which remains confirmed NON-user-facing
-on re-check (grep across dss/tabs finds zero renders of hypothesis.confidence)."""
+on re-check (grep across dss/tabs finds zero renders of hypothesis.confidence).
+
+Test hiển thị chạy tab Tư vấn AI thật bằng AppTest (tests/fixtures/ai_advisor_app.py): bấm "Tạo Kế hoạch Học tập"
+với provider AI giả đã sẵn sàng rồi kiểm toàn bộ chữ hiển thị."""
 
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ from dss.services.learning_profile import (
     QuestionLevelEvidence,
     StudentLearningProfile,
 )
-from dss.tabs import ai_advisor
+from tests.fixtures.ai_advisor_app import advisor_session, rendered_texts
 
 
 def _make_profile(**overrides):
@@ -56,15 +59,20 @@ def test_confidence_is_identical_regardless_of_student_data():
 
 
 def test_ai_advisor_no_longer_renders_plan_confidence_as_a_measured_percentage():
-    """UI KHÔNG được hiển thị `_structured_plan.confidence` dưới dạng phần trăm
-    (từng gây hiểu nhầm là chỉ số đo lường/hiệu chuẩn cho MỌI sinh viên)."""
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    assert "_structured_plan.confidence:.0%" not in source, (
-        "ai_advisor.py vẫn hiển thị confidence (hằng số cố định 0.85 cho MỌI "
-        "sinh viên) như một tỷ lệ phần trăm đo lường được."
-    )
+    """UI KHÔNG được hiển thị `confidence` của kế hoạch (hằng số 0.85 cho MỌI sinh viên) dưới dạng phần trăm — từng
+    gây hiểu nhầm là chỉ số đo lường/hiệu chuẩn riêng cho từng sinh viên."""
+    with advisor_session(plan_provider_ready=True, answer="Kế hoạch tư vấn do AI viết.") as harness:
+        at = harness.click_generate_plan()
+    texts = rendered_texts(at) + [cb.label for cb in at.checkbox]
+    # Khối "Tại sao hệ thống đề xuất kế hoạch này?" đã thật sự hiển thị (nơi từng in độ tin cậy).
+    assert any(t.startswith("Đánh giá lại vào:") for t in texts), texts
+    for text in texts:
+        assert "85%" not in text and "0.85" not in text, text
+        assert "Độ tin cậy" not in text and "độ tin cậy" not in text, text
 
 
+# Giữ dạng đọc mã nguồn: ý định là chính mã generate_plan tự ghi chú đây là hằng số (tài liệu cho người bảo trì),
+# không phải hành vi chạy; chỉ đọc getsource(hàm), không đọc cả module.
 def test_learning_plan_module_documents_confidence_is_a_fixed_constant():
     """Mã nguồn PHẢI tự ghi rõ đây là hằng số cố định, không phải giá trị đo
     lường — để người đọc/bảo trì sau này không hiểu nhầm và không vô tình dùng

@@ -2,29 +2,105 @@
 cách so sánh voting_r2/stacking_r2 TÍNH TRÊN CHÍNH X_test/y_test — tức là dùng
 tập test để ra QUYẾT ĐỊNH chọn mô hình, không còn là đánh giá độc lập/trung
 thực nữa (data leakage kiểu "chọn theo tập test"). Phải so sánh bằng
-cross_val_score trên tập TRAIN; tập test chỉ dùng để BÁO CÁO mô hình đã chọn."""
+cross_val_score trên tập TRAIN; tập test chỉ dùng để BÁO CÁO mô hình đã chọn.
+
+Cách kiểm bằng hành vi: giữ nguyên tập train, chỉ đổi NHÃN tập test sao cho lần
+lượt Voting rồi Stacking dự đoán đúng tuyệt đối trên test. Nếu lựa chọn dựa vào
+tập test thì ensemble được chọn sẽ đổi theo; chọn bằng CV trên train thì không đổi."""
 
 from __future__ import annotations
 
-import inspect
 import warnings
 
 warnings.filterwarnings("ignore")
+
+import numpy as np
+import pandas as pd
+import sklearn.ensemble
+from sklearn.ensemble import RandomForestRegressor
 
 from dss.core.data_helpers import generate_data
 from dss.core.trainers import RegressionTrainer
 from dss.core.training import regression as regression_module
 
+_N_ROWS, _N_TRAIN = 60, 45
+_FEATURES = ["f1", "f2", "f3"]
 
-def test_ensemble_selection_does_not_reference_test_set_in_source():
-    """Nguồn hàm KHÔNG được so sánh voting_r2/stacking_r2 (tính từ X_test/y_test)
-    để quyết định chọn Stacking hay Voting — phải dùng cross_val_score trên train."""
-    source = inspect.getsource(RegressionTrainer.train_and_evaluate)
-    assert "if stacking_r2 > voting_r2:" not in source, (
-        "Vẫn còn so sánh voting_r2/stacking_r2 (tính trên X_test/y_test) để CHỌN "
-        "ensemble — đây chính là dùng tập test để ra quyết định chọn mô hình."
+
+def _noisy_frame(test_labels=None) -> pd.DataFrame:
+    """Dữ liệu nhiễu (R2 CV dưới 0,80) để trainer thực sự cân nhắc cả Stacking."""
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame({name: rng.normal(size=_N_ROWS) for name in _FEATURES})
+    frame["next_score"] = 2 * frame["f1"] + np.sin(3 * frame["f2"]) + rng.normal(scale=1.5, size=_N_ROWS)
+    if test_labels is not None:
+        frame.loc[_N_TRAIN:, "next_score"] = np.asarray(test_labels, dtype=float)
+    return frame
+
+
+def _fixed_split(X, target, **_kwargs):
+    return X.iloc[:_N_TRAIN], X.iloc[_N_TRAIN:], target.iloc[:_N_TRAIN], target.iloc[_N_TRAIN:]
+
+
+def _recording(cls, store: dict):
+    """Lớp con ghi lại ensemble vừa fit (lần fit cuối cùng là bản fit trên toàn bộ tập train)."""
+
+    class Recording(cls):
+        def fit(self, *args, **kwargs):
+            fitted = super().fit(*args, **kwargs)
+            store[cls.__name__] = self
+            return fitted
+
+    Recording.__name__ = cls.__name__
+    Recording.__qualname__ = cls.__qualname__
+    return Recording
+
+
+def _fast_trainer() -> RegressionTrainer:
+    # Rừng nhỏ, không dò lưới: giữ test nhanh; quyết định Voting/Stacking không phụ thuộc lưới tham số.
+    trainer = RegressionTrainer()
+    trainer.models["Random Forest Regressor"] = RandomForestRegressor(n_estimators=20, random_state=0)
+    trainer.param_grids["Random Forest Regressor"] = {}
+    return trainer
+
+
+def _train_ensemble(frame):
+    results, pipelines, _frames, _features, X_test, *_ = _fast_trainer().train_and_evaluate(
+        frame,
+        _FEATURES,
+        "next_score",
+        ["Linear Regression", "Random Forest Regressor"],
+        training_strategy="Kết hợp (Ensemble)",
+        cv_folds=3,
+        save_model=False,
     )
-    assert "cross_val_score" in source
+    chosen = [name for name in results if str(name).startswith("Auto-Ensemble")]
+    assert len(chosen) == 1, f"Phải tạo đúng 1 ensemble: {list(results)}"
+    assert chosen[0] in pipelines
+    return chosen[0], X_test
+
+
+def test_chosen_ensemble_does_not_depend_on_test_labels(monkeypatch):
+    """Nhãn test được đặt để Voting rồi Stacking thắng tuyệt đối trên test: lựa chọn vẫn y nguyên."""
+    store: dict = {}
+    monkeypatch.setattr(regression_module, "train_test_split", _fixed_split)
+    # Trainer import VotingRegressor/StackingRegressor từ sklearn.ensemble ngay trong hàm: patch tại đó.
+    monkeypatch.setattr(sklearn.ensemble, "VotingRegressor", _recording(sklearn.ensemble.VotingRegressor, store))
+    monkeypatch.setattr(sklearn.ensemble, "StackingRegressor", _recording(sklearn.ensemble.StackingRegressor, store))
+
+    chosen_natural, X_test = _train_ensemble(_noisy_frame())
+    assert {"VotingRegressor", "StackingRegressor"} <= set(store), (
+        "Dữ liệu test phải đủ nhiễu để trainer cân nhắc cả Stacking — nếu không, test này không kiểm được gì."
+    )
+    voting_pred = store["VotingRegressor"].predict(X_test)
+    stacking_pred = store["StackingRegressor"].predict(X_test)
+    assert not np.allclose(voting_pred, stacking_pred), "Hai ensemble phải dự đoán khác nhau trên tập test"
+
+    chosen_when_voting_perfect, _ = _train_ensemble(_noisy_frame(test_labels=voting_pred))
+    chosen_when_stacking_perfect, _ = _train_ensemble(_noisy_frame(test_labels=stacking_pred))
+
+    message = "Đổi nhãn tập test làm đổi ensemble được chọn — trainer đang dùng tập test để CHỌN mô hình."
+    assert chosen_when_voting_perfect == chosen_natural, message
+    assert chosen_when_stacking_perfect == chosen_natural, message
 
 
 def test_ensemble_training_runs_end_to_end_with_selection_from_cv():
@@ -48,9 +124,6 @@ def test_ensemble_training_runs_end_to_end_with_selection_from_cv():
 
 
 def test_correlation_leakage_guard_uses_training_labels_only(monkeypatch):
-    import numpy as np
-    import pandas as pd
-
     # Exact target copy in train, unrelated in test. A full-data correlation
     # check can let test labels change whether this feature is removed.
     y = np.arange(60, dtype=float)

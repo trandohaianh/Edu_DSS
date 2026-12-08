@@ -59,11 +59,29 @@ Follow-up audit (2026-09, user-supplied verified facts pass):
   CURRENTLY OPEN dataset with random fake grades/attendance -- too invasive to
   leave reachable in REAL_LMS even with honest labeling -> now hidden in
   REAL_LMS mode.
+
+Cách kiểm: các tab được dựng THẬT bằng AppTest (cả `dss/main.py` với đăng nhập giả — xem
+tests/fixtures/main_app_d.py) ở hai chế độ REAL_LMS và DEMO_SYNTHETIC; test khẳng định đường Demo/mô phỏng
+biến mất (nút không tồn tại, hàm sinh nội dung giả không được gọi) ở REAL_LMS, và vẫn còn ở DEMO_SYNTHETIC
+(đối chứng: chính điều kiện chế độ quyết định, không phải nút bị xoá hẳn).
 """
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pandas as pd
 import pytest
+
+from tests.fixtures.main_app_d import (
+    ADMIN,
+    LECTURER,
+    STUDENT,
+    expander_labels,
+    rendered_text,
+    run_main,
+    run_script,
+)
 
 
 @pytest.fixture()
@@ -99,54 +117,210 @@ def test_ai_advisor_is_production_environment_defaults_to_false_when_unset(monke
     assert _is_production_environment() is False
 
 
-def test_ai_advisor_source_has_exactly_3_demo_call_sites_all_now_gated():
-    """Regression cho chính phát hiện đã audit: đúng 3 điểm gọi
-    _build_demo_study_plan còn lại trong ai_advisor.py, và mỗi điểm phải nằm
-    sau một điều kiện tham chiếu _is_production_environment() (trực tiếp hoặc
-    qua state chỉ có thể được bật khi không phải production)."""
-    import inspect
-
-    from dss.tabs import ai_advisor
-
-    source = inspect.getsource(ai_advisor)
-    assert source.count("_build_demo_study_plan(\n") == 3
-    # Cả 3 nhánh dẫn tới các điểm gọi này đều phải tham chiếu tới hàm chặn production.
-    assert source.count("_is_production_environment()") >= 3
+# Khoá bút danh giả (>= 32 byte) cho chế độ vận hành: REAL_LMS/production từ chối chạy khi thiếu khoá.
+_TEST_PSEUDONYM_KEY = "k" * 40
 
 
-def test_main_py_source_gates_synthetic_bootstrap_behind_real_lms_check():
-    """dss/main.py: generate_data() tự động không còn được gọi vô điều kiện —
-    phải có nhánh kiểm tra EDUDSS_MODE == REAL_LMS đứng trước và st.stop()
-    thay vì âm thầm tạo dữ liệu giả cho phiên đó.
+# --------------------------------------------------------------------------- Trợ lý AI: 3 lối vào kế hoạch demo
+_AI_ADVISOR_SCRIPT = """
+import streamlit as st
+from dss.tabs.ai_advisor import ai_advisor_tab
 
-    ĐỌC TRỰC TIẾP NỘI DUNG FILE (không `import dss.main`) — main.py là 1 kịch
-    bản Streamlit cấp cao nhất, chạy toàn bộ ngay khi import (kể cả gọi
-    auth_service.render_login_gate() cần phiên Streamlit thật) nên import nó
-    trong pytest thuần sẽ lỗi, không liên quan gì tới nội dung cần kiểm tra ở đây."""
-    from pathlib import Path
-
-    main_py_path = Path(__file__).resolve().parent.parent / "dss" / "main.py"
-    source = main_py_path.read_text(encoding="utf-8")
-    assert "REAL_LMS" in source
-    # C1.1: gate is now the canonical runtime switch (EDUDSS_ENV=production OR REAL_LMS)
-    idx_check = source.find("if not synthetic_data_allowed():")
-    idx_generate = source.find("st.session_state.current_df = generate_data(")
-    assert idx_check != -1 and idx_generate != -1
-    assert idx_check < idx_generate, "Kiểm tra REAL_LMS phải đứng TRƯỚC lời gọi generate_data() tự động"
+ai_advisor_tab(st.session_state["_t_df"], st.session_state["_t_llm"], role=st.session_state["_auth_role"], wh=None)
+"""
 
 
-def test_warehouse_tab_source_gates_sample_and_sync_buttons_behind_real_lms_check():
-    import inspect
+class _NoProviderLLM:
+    """llm_integration giả: không có khoá API nào (không provider nào sẵn sàng), không gọi mạng."""
 
-    from dss.tabs import warehouse_tab
+    data_warehouse = None
 
-    source = inspect.getsource(warehouse_tab)
-    idx_check = source.find("if not synthetic_data_allowed():")  # C1.1 canonical gate
-    idx_sample_btn = source.find('key="wh_sample_data_btn"')
-    idx_sync_btn = source.find('key="wh_sync_lms_btn"')
-    assert idx_check != -1 and idx_sample_btn != -1 and idx_sync_btn != -1
-    assert idx_check < idx_sample_btn
-    assert idx_check < idx_sync_btn
+    def get_api_key_from_secrets(self, provider):
+        return None
+
+    def _build_rag_query_from_weaknesses(self, weaknesses, student_profile=None):
+        return "ke hoach hoc tap"
+
+
+_RERUN_GUARD = "rerun-loop-guard"
+_MAX_PROVIDER_LOOKUPS_PER_ACTION = 3
+
+
+@pytest.fixture()
+def ai_advisor_app(monkeypatch, tmp_path):
+    """Tab Trợ lý AI của Giảng viên khi CHƯA có provider AI nào.
+
+    Khi chưa có provider, câu hỏi chat được giữ ở trạng thái "chờ" rồi `st.rerun()` một lần để hiện nút chọn.
+    Bộ đếm `resolve_auto_provider` dưới đây ném lỗi có dấu `_RERUN_GUARD` nếu một thao tác tra provider quá
+    vài lần (vòng chạy lại không dừng, lỗi đã sửa 06/12/2026): test đỏ ngay thay vì chờ AppTest hết giờ."""
+    from dss.tabs import ai_advisor, learning_plan_workspace
+
+    demo_calls: list = []
+    lookups = {"count": 0}
+
+    def _no_provider(_llm):
+        lookups["count"] += 1
+        if lookups["count"] > _MAX_PROVIDER_LOOKUPS_PER_ACTION:
+            raise RuntimeError(_RERUN_GUARD)
+        return None
+
+    monkeypatch.setenv("EDUDSS_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("EDUDSS_PSEUDONYM_KEY", _TEST_PSEUDONYM_KEY)
+    monkeypatch.delenv("EDUDSS_ENGINE_URL", raising=False)
+    monkeypatch.setattr(
+        ai_advisor, "_build_demo_study_plan", lambda *a, **k: demo_calls.append(a) or ("Kế hoạch mô phỏng", [])
+    )
+    monkeypatch.setattr(ai_advisor, "_check_ollama_running", lambda: False)
+    monkeypatch.setattr(ai_advisor, "predict_for_student", lambda *a, **k: {"value": 6.0, "source": "observed"})
+    monkeypatch.setattr(ai_advisor.llm_service, "resolve_auto_provider", _no_provider)
+    monkeypatch.setattr(
+        ai_advisor.rag_service,
+        "retrieve_unified_context",
+        lambda *a, **k: {"status": "NO_RELEVANT_EVIDENCE", "message": None, "chunks": []},
+    )
+    monkeypatch.setattr(learning_plan_workspace, "render_learning_plan_workspace", lambda df: None)
+    df = pd.DataFrame(
+        {
+            "student_id": ["SV001", "SV002", "SV003"],
+            "diem_ky_nay": [5.0, 7.0, 8.0],
+            "diem_giua_ky": [4.5, 7.0, 8.5],
+            "ty_le_diem_danh": [0.6, 0.9, 0.95],
+        }
+    )
+
+    def _check(at):
+        assert not at.exception, [e.message for e in at.exception]
+        return at
+
+    def open_tab(mode):
+        monkeypatch.setenv("EDUDSS_MODE", mode)
+        lookups["count"] = 0
+        return _check(
+            run_script(
+                tmp_path,
+                _AI_ADVISOR_SCRIPT,
+                session={
+                    "_t_df": df,
+                    "_t_llm": _NoProviderLLM(),
+                    "_authenticated": True,
+                    "_auth_username": "gv1",
+                    "_auth_role": LECTURER,
+                },
+                timeout=60,
+            )
+        )
+
+    def click(at, key):
+        lookups["count"] = 0
+        return _check(at.button(key=key).click().run())
+
+    return SimpleNamespace(open=open_tab, click=click, demo_calls=demo_calls)
+
+
+def _button_keys(at):
+    return {b.key for b in at.button}
+
+
+def test_ai_advisor_demo_plan_paths_are_closed_in_real_lms(ai_advisor_app):
+    """Cả 3 lối vào kế hoạch demo (_build_demo_study_plan) của tab Trợ lý AI — nút "Tạo kế hoạch nhanh (Demo)",
+    nút "Tạo Kế hoạch Học tập" khi AI chưa sẵn sàng, khung chat khi AI chưa sẵn sàng — đều chỉ còn thông báo
+    trung thực "chưa khả dụng" ở REAL_LMS, không có nút đề nghị chế độ mô phỏng."""
+    app = ai_advisor_app
+    at = app.open("REAL_LMS")
+    assert "run_llm_demo" not in _button_keys(at)
+
+    at = app.click(at, "run_llm")
+    assert any("chưa khả dụng" in w.value for w in at.warning), [w.value for w in at.warning]
+    assert "confirm_demo_mode" not in _button_keys(at)
+
+    at = app.click(at, "sugg_q_2")
+    assert any("Trợ lý AI hiện chưa khả dụng" in w.value for w in at.warning)
+    assert "chat_cancel_unavailable" in _button_keys(at)
+    assert "chat_confirm_demo" not in _button_keys(at)
+    assert app.demo_calls == []
+
+
+def test_ai_advisor_demo_plan_needs_explicit_choice_in_demo_synthetic(ai_advisor_app):
+    """Đối chứng DEMO_SYNTHETIC: 3 lối vào vẫn còn, và chỉ sinh kế hoạch mô phỏng khi người dùng tự chọn."""
+    app = ai_advisor_app
+    at = app.open("DEMO_SYNTHETIC")
+    assert app.demo_calls == []
+
+    at = app.click(at, "run_llm_demo")
+    assert len(app.demo_calls) == 1
+
+    at = app.click(at, "run_llm")
+    assert len(app.demo_calls) == 1, "Chưa xác nhận thì không được tự rơi vào chế độ mô phỏng"
+    at = app.click(at, "confirm_demo_mode")
+    assert len(app.demo_calls) == 2
+
+    at = app.click(at, "sugg_q_2")
+    assert len(app.demo_calls) == 2
+    at = app.click(at, "chat_confirm_demo")
+    assert not at.exception, [e.message for e in at.exception]
+    assert len(app.demo_calls) == 3
+
+
+# --------------------------------------------------------------------------- main.py: tự nạp dữ liệu mô phỏng
+@pytest.mark.parametrize(
+    ("env", "synthetic_expected"),
+    [
+        ({"EDUDSS_MODE": "REAL_LMS"}, False),
+        ({"EDUDSS_ENV": "production", "EDUDSS_MODE": None, "EDUDSS_PSEUDONYM_KEY": _TEST_PSEUDONYM_KEY}, False),
+        ({"EDUDSS_MODE": "DEMO_SYNTHETIC"}, True),
+    ],
+    ids=["real_lms", "env_production", "demo_synthetic"],
+)
+def test_main_bootstraps_synthetic_dataset_only_when_allowed(monkeypatch, tmp_path, env, synthetic_expected):
+    """dss/main.py: phiên chưa có dữ liệu chỉ được tự nạp bộ dữ liệu mô phỏng khi chế độ cho phép; ở
+    production/REAL_LMS phải báo trung thực "chưa có dữ liệu" thay vì âm thầm tạo dữ liệu giả cho phiên đó."""
+    at, calls = run_main(monkeypatch, tmp_path, role=ADMIN, username="admin1", env=env)
+    assert not at.exception, at.exception
+    if synthetic_expected:
+        assert calls["generate_data"] == [((), {"n_students": 20000, "random_state": 42})]
+        assert at.session_state["current_dataset_id"] == "sample_data_lms_scale_v1"
+    else:
+        assert "generate_data" not in calls
+        assert at.session_state["current_df"] is None
+        assert any("Chưa kết nối dữ liệu LMS" in i.value for i in at.info)
+
+
+# --------------------------------------------------------------------------- Kho dữ liệu
+_WAREHOUSE_SCRIPT = """
+import streamlit as st
+from dss.core.warehouse import DataWarehouse
+from dss.tabs.warehouse_tab import warehouse_tab
+
+warehouse_tab(DataWarehouse(base_path=st.session_state["_t_wh"]), role="Admin")
+"""
+
+
+@pytest.fixture()
+def warehouse_views(monkeypatch, tmp_path):
+    views = {}
+    for mode in ("REAL_LMS", "DEMO_SYNTHETIC"):
+        monkeypatch.setenv("EDUDSS_MODE", mode)
+        at = run_script(
+            tmp_path,
+            _WAREHOUSE_SCRIPT,
+            session={"_t_wh": str(tmp_path / "wh"), "_authenticated": True, "_auth_role": ADMIN, "_auth_username": "a"},
+        )
+        assert not at.exception, at.exception
+        views[mode] = {
+            "buttons": _button_keys(at),
+            "expanders": expander_labels(at.main),
+            "text": rendered_text(at.main),
+        }
+    return views
+
+
+def test_warehouse_tab_sample_and_sync_buttons_hidden_in_real_lms(warehouse_views):
+    """Hai nút nạp dữ liệu mẫu/giả lập là công cụ DEV/TEST — người dùng thật không được có cách tự bơm dữ liệu
+    tổng hợp vào phiên làm việc, kể cả Giảng viên/Admin."""
+    real, demo = warehouse_views["REAL_LMS"], warehouse_views["DEMO_SYNTHETIC"]
+    assert not {"wh_sample_data_btn", "wh_sync_lms_btn"} & real["buttons"]
+    assert "nạp dữ liệu mẫu/giả lập đã bị tắt" in real["text"]
+    assert {"wh_sample_data_btn", "wh_sync_lms_btn"} <= demo["buttons"]
 
 
 def test_knowledge_base_demo_docs_excluded_from_retrieval_in_real_lms_mode():
@@ -183,55 +357,68 @@ def test_is_production_environment_moved_to_shared_data_helpers():
     assert advisory_ref is is_production_environment
 
 
-def test_advisory_career_advisor_blocked_in_real_lms_mode(real_lms_env):
-    """Career Advisor phụ thuộc get_lms_repository()/get_cms_repository() —
-    RealConnectorLMSRepository hiện vẫn tự uỷ quyền sang DemoLMSRepository bên
-    trong (chưa có kết nối LMS thật). Hiển thị dữ liệu đó như Hướng nghiệp thật
-    trong REAL_LMS là 1 đường dẫn Demo ẩn (silent fallback) — phải bị chặn."""
-    import inspect
+# --------------------------------------------------------------------------- Hướng nghiệp
+_ADVISORY_SCRIPT = """
+import streamlit as st
+from dss.tabs.advisory import student_advisory_tab
 
+student_advisory_tab(st.session_state["_t_df"], role=st.session_state["_t_role"], current_student_id="SV001")
+"""
+_ADVISORY_DF = pd.DataFrame(
+    {"student_id": ["SV001", "SV002"], "diem_giua_ky": [7.0, 5.0], "ty_le_diem_danh": [0.9, 0.7]}
+)
+
+
+@pytest.fixture(scope="module")
+def advisory_demo_views(tmp_path_factory):
+    """Trang hướng nghiệp dựng đầy đủ ở DEMO_SYNTHETIC cho Sinh viên và Giảng viên."""
+    directory = tmp_path_factory.mktemp("advisory")
+    views = {}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("EDUDSS_MODE", "DEMO_SYNTHETIC")
+        for role in (STUDENT, LECTURER):
+            at = run_script(directory, _ADVISORY_SCRIPT, session={"_t_df": _ADVISORY_DF, "_t_role": role}, timeout=60)
+            assert not at.exception, at.exception
+            views[role] = {"text": rendered_text(at.main), "tabs": len(at.tabs)}
+    return views
+
+
+def test_advisory_career_advisor_blocked_in_real_lms_mode(real_lms_env, tmp_path, monkeypatch):
+    """Career Advisor phụ thuộc get_lms_repository()/get_cms_repository() — RealConnectorLMSRepository hiện vẫn tự
+    uỷ quyền sang DemoLMSRepository bên trong (chưa có kết nối LMS thật). Hiển thị dữ liệu đó như Hướng nghiệp
+    thật trong REAL_LMS là 1 đường dẫn Demo ẩn (silent fallback) — phải bị chặn TRƯỚC khi đọc dữ liệu/xếp hạng."""
     from dss.tabs import advisory
 
-    source = inspect.getsource(advisory.student_advisory_tab)
-    idx_gate = source.find("_is_production_environment()")
-    idx_id_col = source.find('id_col = next(')
-    assert idx_gate != -1 and idx_id_col != -1
-    assert idx_gate < idx_id_col, "Gate REAL_LMS phải đứng TRƯỚC phần logic xử lý dữ liệu/xếp hạng nghề nghiệp"
-    assert "return" in source[idx_gate:idx_id_col]
+    def _must_not_run(*_a, **_k):
+        raise AssertionError("REAL_LMS không được chạm tới nguồn LMS/CMS mô phỏng hay xếp hạng nghề")
+
+    monkeypatch.setenv("EDUDSS_PSEUDONYM_KEY", _TEST_PSEUDONYM_KEY)
+    for name in ("get_lms_repository", "get_cms_repository", "rank_careers", "enrich_career_profile_with_lms_cms"):
+        monkeypatch.setattr(advisory, name, _must_not_run)
+    for role in (STUDENT, LECTURER):
+        at = run_script(tmp_path, _ADVISORY_SCRIPT, session={"_t_df": _ADVISORY_DF, "_t_role": role})
+        assert not at.exception, at.exception
+        assert any("chưa khả dụng" in w.value for w in at.warning), role
+        assert not at.tabs and not at.selectbox, role
 
 
-def test_advisory_lms_cms_badges_no_longer_leak_raw_engineering_status():
-    """Badge "LMS Connector: IMPLEMENTED"/"Tích hợp ngoài: FUTURE REAL
-    INTEGRATION"/"CMS Repository: IMPLEMENTED"/"Học liệu mở: PARTIAL" là ghi
-    chú tiến độ phát triển (dev/thesis), không phải thông tin cho người dùng
-    cuối — không được xuất hiện trong mã nguồn tab nữa dưới bất kỳ hình thức nào."""
-    import inspect
-
-    from dss.tabs import advisory
-
-    source = inspect.getsource(advisory)
-    for banned in (
-        "LMS Connector: IMPLEMENTED",
-        "Tích hợp ngoài: FUTURE REAL INTEGRATION",
-        "CMS Repository: IMPLEMENTED",
-        "Học liệu mở: PARTIAL",
-    ):
-        assert banned not in source, f"Nhãn trạng thái kỹ thuật thô vẫn còn: {banned!r}"
+def test_advisory_lms_cms_badges_no_longer_leak_raw_engineering_status(advisory_demo_views):
+    """Badge "LMS Connector: IMPLEMENTED"/"Tích hợp ngoài: FUTURE REAL INTEGRATION"/"CMS Repository: IMPLEMENTED"/
+    "Học liệu mở: PARTIAL" là ghi chú tiến độ phát triển (dev/thesis), không phải thông tin cho người dùng cuối —
+    không được hiển thị cho vai trò nào."""
+    for role, view in advisory_demo_views.items():
+        assert view["tabs"] >= 7, role  # trang dựng đầy đủ (7 tab chính, có tab lồng bên trong)
+        for banned in ("IMPLEMENTED", "FUTURE REAL INTEGRATION", "PARTIAL", "LMS Connector", "CMS Repository"):
+            assert banned not in view["text"], (role, banned)
 
 
-def test_advisory_lms_cms_data_source_block_hidden_from_student():
-    """Khối 'Nguồn dữ liệu học tập' / 'Nguồn nội dung khuyến nghị' (badge nguồn
-    gốc dữ liệu LMS/CMS) chỉ dành Giảng viên/Admin — Sinh viên không cần thấy
-    (không có giá trị hành động, chỉ có ý nghĩa vận hành/quản trị)."""
-    import inspect
-
-    from dss.tabs import advisory
-
-    source = inspect.getsource(advisory.student_advisory_tab)
-    idx_block = source.find("Nguồn dữ liệu học tập")
-    idx_guard = source.find('if role != "Sinh viên":', 0, idx_block)
-    assert idx_block != -1
-    assert idx_guard != -1, "Khối nguồn dữ liệu LMS/CMS phải nằm sau 1 gate role != Sinh viên đứng trước nó"
+def test_advisory_lms_cms_data_source_block_hidden_from_student(advisory_demo_views):
+    """Khối 'Nguồn dữ liệu học tập' / 'Nguồn nội dung khuyến nghị' (nguồn gốc dữ liệu LMS/CMS) chỉ dành Giảng
+    viên/Admin — Sinh viên không cần thấy (không có giá trị hành động, chỉ có ý nghĩa vận hành/quản trị)."""
+    student, lecturer = advisory_demo_views[STUDENT]["text"], advisory_demo_views[LECTURER]["text"]
+    for block in ("Nguồn dữ liệu học tập", "Nguồn nội dung khuyến nghị"):
+        assert block in lecturer, block
+        assert block not in student, block
 
 
 def test_llm_gateway_semaphore_timeout_honest_in_real_lms(monkeypatch, real_lms_env):
@@ -342,35 +529,43 @@ def test_llm_gateway_demo_text_discloses_it_is_generic_not_personalized(demo_syn
     assert "không được tạo cho riêng bạn" in full_text.lower() or "không được tạo riêng" in full_text.lower()
 
 
-def test_admin_settings_lms_cms_status_no_longer_claims_fake_live_connection():
-    """admin_settings.py TRƯỚC ĐÂY hiển thị "🟢 Trực tuyến (Live Webhook & REST
-    Connector sẵn sàng)" kèm 1 webhook URL + Secret Key GIẢ — trình bày như đã
-    có kết nối LMS thật trong khi nút hành động chỉ nạp dữ liệu mô phỏng. Đây
-    là claim sai sự thật ở MỌI môi trường, không chỉ REAL_LMS."""
-    import inspect
+_INTEGRATION_SCRIPT = """
+from dss.tabs.admin_settings import admin_integration_tab
 
-    from dss.tabs import admin_settings
-
-    source = inspect.getsource(admin_settings)
-    assert "Trực tuyến (Live Webhook" not in source
-    assert "edudss_live_secret_2026" not in source
-    assert "chưa kết nối với một LMS/CMS bên ngoài thực tế" in source
-    assert "is_production_environment" in source
+admin_integration_tab()
+"""
 
 
-def test_warehouse_tab_lms_live_push_panel_hidden_in_real_lms_mode():
-    """Panel 'LMS Realtime Live Push' đã ghi rõ 'giả lập' nhưng ghi đè trực
-    tiếp lên dataset đang mở bằng giá trị ngẫu nhiên — không phù hợp để bật
-    trong REAL_LMS dù có gắn nhãn, vì có thể làm hỏng dữ liệu lớp học thật."""
-    import inspect
+@pytest.mark.parametrize("mode", ["DEMO_SYNTHETIC", "REAL_LMS"])
+def test_admin_integration_page_no_longer_claims_fake_live_connection(monkeypatch, tmp_path, mode):
+    """Trang tích hợp TRƯỚC ĐÂY hiển thị "🟢 Trực tuyến (Live Webhook & REST Connector sẵn sàng)" kèm 1 webhook
+    URL + Secret Key GIẢ — như đã có kết nối LMS thật trong khi nút hành động chỉ nạp dữ liệu mô phỏng. Đây là
+    claim sai sự thật ở MỌI môi trường; nút nạp dữ liệu mô phỏng chỉ còn ở chế độ không phải production."""
+    monkeypatch.setenv("EDUDSS_MODE", mode)
+    at = run_script(
+        tmp_path, _INTEGRATION_SCRIPT, session={"_authenticated": True, "_auth_role": ADMIN, "_auth_username": "a"}
+    )
+    assert not at.exception, at.exception
+    text = rendered_text(at.main)
+    assert "chưa kết nối với một LMS/CMS bên ngoài thực tế" in text
+    for fake_claim in ("Trực tuyến", "Live Webhook", "Secret Key", "edudss_live_secret_2026"):
+        assert fake_claim not in text, fake_claim
+    sync_buttons = [b for b in at.button if b.key == "admin_lms_sync_btn"]
+    if mode == "REAL_LMS":
+        assert not sync_buttons
+        assert "Đã tắt trong môi trường vận hành" in text
+    else:
+        assert [b.label for b in sync_buttons] == ["Nạp dữ liệu LMS mô phỏng"]
 
-    from dss.tabs import warehouse_tab
 
-    source = inspect.getsource(warehouse_tab)
-    idx_panel = source.find("LMS Realtime Live Push")
-    idx_guard = source.find("if not synthetic_data_allowed():", 0, idx_panel)  # C1.1 canonical gate
-    assert idx_panel != -1
-    assert idx_guard != -1, "Panel LMS Live Push phải nằm sau 1 gate REAL_LMS đứng trước nó"
+def test_warehouse_tab_lms_live_push_panel_hidden_in_real_lms_mode(warehouse_views):
+    """Panel 'LMS Realtime Live Push' đã ghi rõ 'giả lập' nhưng ghi đè trực tiếp lên dataset đang mở bằng giá trị
+    ngẫu nhiên — không phù hợp để bật trong REAL_LMS dù có gắn nhãn, vì có thể làm hỏng dữ liệu lớp học thật."""
+    real, demo = warehouse_views["REAL_LMS"], warehouse_views["DEMO_SYNTHETIC"]
+    assert not any("LMS Realtime Live Push" in label for label in real["expanders"])
+    assert not {"wh_push_moodle_btn", "wh_push_canvas_btn"} & real["buttons"]
+    assert any("LMS Realtime Live Push" in label for label in demo["expanders"])
+    assert {"wh_push_moodle_btn", "wh_push_canvas_btn"} <= demo["buttons"]
 
 
 def test_synthetic_gates_close_for_env_production_not_only_real_lms(monkeypatch):

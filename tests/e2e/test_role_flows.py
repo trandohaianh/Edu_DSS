@@ -239,13 +239,13 @@ def _open_ai_advisor_tab(page):
 
 
 def _expand_advisor_config_expanders(page):
-    """UI redesign (mockup "admin config visually separated"): "Chọn nguồn AI",
+    """UI redesign (mockup "admin config visually separated"): "Nguồn AI",
     "Cấu hình hệ thống AI (Admin)" và "Công cụ kỹ thuật" giờ nằm trong
     `st.expander` THU GỌN mặc định — `inner_text('body')`/`get_by_role("heading")`
     không đọc/thấy được nội dung bên trong cho tới khi mở ra, giống hệt cách xử
     lý ở `_open_warehouse_models_tab`. Chỉ ảnh hưởng SETUP của test (mở UI ra
     xem), KHÔNG đổi bất biến RBAC mà các assertion bên dưới kiểm tra."""
-    for label in ("Chọn nguồn AI", "Cấu hình hệ thống AI (Admin)", "Công cụ kỹ thuật"):
+    for label in ("Nguồn AI", "Cấu hình hệ thống AI (Admin)", "Công cụ kỹ thuật"):
         entries = page.locator("summary", has_text=label)
         if entries.count() > 0:
             entries.first.click()
@@ -268,7 +268,7 @@ def test_lecturer_does_not_see_api_key_fields(login):
     # Đúng bộ chọn RÚT GỌN dành cho Giảng viên phải hiện ra — kiểm bằng role
     # heading thật (ổn định hơn tìm substring trong toàn bộ text trang), và
     # heading cấu hình ĐẦY ĐỦ dành riêng cho Admin KHÔNG được xuất hiện.
-    expect(page.get_by_role("heading", name="Chọn nguồn AI", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Nguồn AI", exact=True)).to_be_visible()
     assert page.get_by_role("heading", name="Cấu hình nguồn AI (Admin)", exact=True).count() == 0
 
     assert "Traceback" not in page.inner_text("body")
@@ -301,7 +301,8 @@ def test_student_does_not_see_compare_ai_or_provider_config(login):
     assert "Traceback" not in txt
     assert "So sánh nhiều AI cùng lúc" not in txt
     assert "Cấu hình nguồn AI" not in txt
-    assert "Chọn nguồn AI" not in txt
+    assert page.get_by_role("heading", name="Nguồn AI", exact=True).count() == 0
+    assert page.locator("summary", has_text="Nguồn AI").count() == 0
     assert "Trạng thái hệ thống AI" not in txt
     assert "Tạo Kế hoạch Học tập" in txt  # vẫn dùng được tính năng chính
 

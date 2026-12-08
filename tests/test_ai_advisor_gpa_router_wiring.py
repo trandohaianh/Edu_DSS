@@ -1,60 +1,52 @@
-"""OVERNIGHT AUTONOMOUS PRODUCTION CLOSURE — Phần 10-11: xác nhận
-ai_advisor.py THẬT SỰ gọi ai_router/gpa_calculator trong luồng chat, không
-chỉ tồn tại như module cô lập chưa ai dùng tới (source inspection — đúng
-quy ước dự án cho code UI Streamlit khó test trực tiếp qua widget thật)."""
+"""Câu hỏi TÍNH GPA trong khung chat Tư vấn AI phải được Router thuần (`ai_router.classify`) nhận ra và trả lời
+NGAY bằng Calculator (`ai_router.build_gpa_calculation_reply`) — TRƯỚC khi tốn một lượt truy xuất RAG hay gọi
+LLM Gateway. LLM không được tự tính con số này.
+
+Chạy tab thật (`ai_advisor_tab`) bằng AppTest với LLM Gateway và truy xuất RAG giả có ghi lại lời gọi
+(tests/fixtures/ai_advisor_app.py)."""
 
 from __future__ import annotations
 
-import inspect
+import pytest
 
-from dss.tabs import ai_advisor
+from dss.services import ai_router
+from tests.fixtures.ai_advisor_app import GENERAL_QUESTION, advisor_session
 
-
-def test_ai_advisor_tab_calls_router_before_llm_gateway_for_chat():
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    assert "ai_router.classify(_question)" in source
-    # CẬP NHẬT (FINAL REMAINING-GAPS CLOSURE, Section 5): lời gọi này nay
-    # truyền thêm user_id/role thật (để định tuyến qua agent.
-    # run_gpa_calculation() với authorize() thật) — không còn khớp nguyên
-    # cụm "(_question)" liền sau tên hàm, kiểm tra tên hàm xuất hiện là đủ.
-    assert "ai_router.build_gpa_calculation_reply(" in source
-
-    # Router PHẢI được gọi TRƯỚC LLM Gateway (stream_generate) trong luồng
-    # chat — nếu không, Calculator sẽ không có cơ hội "chặn" trước khi tốn
-    # 1 lượt gọi AI thật.
-    idx_router = source.index("ai_router.classify(_question)")
-    idx_gateway_chat_call = source.index('request_type="advisor_chat"')
-    assert idx_router < idx_gateway_chat_call, (
-        "Router phải chạy TRƯỚC lời gọi LLMGateway.stream_generate() cho luồng chat."
-    )
+# 4 số theo thứ tự: GPA hiện tại, tín chỉ đã học, GPA mục tiêu, tín chỉ còn lại -> cần (7.5*40 - 6*20)/20 = 9.00.
+GPA_QUESTION = "GPA của em là 6.0, đã học 20 tín chỉ, muốn đạt 7.5 với 20 tín chỉ còn lại thì cần bao nhiêu?"
 
 
-def test_gpa_reply_short_circuits_before_rag_and_llm_call():
-    """Khi router phát hiện GPA_CALCULATION và có câu trả lời xác định
-    (_gpa_reply is not None -> góp vào _router_short_circuit_reply), code
-    PHẢI st.rerun() ngay — không rơi tiếp xuống RAG retrieval/LLM Gateway.
-
-    CẬP NHẬT (Phần 10): sau khi wire thêm REGULATION_LOOKUP, điều kiện chặn
-    chung được đổi tên thành `_router_short_circuit_reply` (gộp cả
-    `_gpa_reply` và `_regulation_reply`) — test cập nhật theo tên biến mới,
-    không còn kiểm tra riêng `_gpa_reply is not None` nữa vì biến đó không
-    còn là điều kiện rẽ nhánh cuối cùng trong code thật."""
-    source = inspect.getsource(ai_advisor.ai_advisor_tab)
-    assert "_gpa_reply or _regulation_reply" in source
-    idx_short_circuit = source.index("if _router_short_circuit_reply is not None:")
-    block = _if_body(source, idx_short_circuit)
-    assert "st.rerun()" in block
+@pytest.fixture(scope="module")
+def chat():
+    with advisor_session(answer="LLM tự đoán: em cần khoảng 8.0") as harness:
+        gpa_turn = harness.turn(GPA_QUESTION)
+        # Đối chứng trên CÙNG phiên: câu hỏi thường vẫn đi tới Gateway giả -> chứng tỏ Gateway giả có hiệu lực.
+        general_turn = harness.turn(GENERAL_QUESTION, gpa_turn.at)
+        yield gpa_turn, general_turn
 
 
-def _if_body(source: str, idx: int) -> str:
-    """Thân của câu lệnh `if` bắt đầu tại idx: các dòng thụt sâu hơn dòng `if`.
-    Dựa vào thụt lề thay vì số ký tự cố định, nên không vỡ khi mã được format lại."""
-    lines = source[idx:].splitlines()
-    head = source[:idx].rsplit("\n", 1)[-1] + lines[0]
-    indent = len(head) - len(head.lstrip())
-    body = [lines[0]]
-    for line in lines[1:]:
-        if line.strip() and len(line) - len(line.lstrip()) <= indent:
-            break
-        body.append(line)
-    return "\n".join(body)
+def test_gpa_question_is_answered_by_calculator_without_calling_llm_gateway(chat):
+    gpa_turn, general_turn = chat
+    reply = gpa_turn.reply
+    assert reply["role"] == "assistant"
+    assert reply["route"] == ai_router.INTENT_GPA_CALCULATION
+    assert "9.00" in reply["content"]
+    assert "công thức xác định" in reply["content"]
+    assert "8.0" not in reply["content"], "Câu trả lời không được lấy từ LLM"
+    assert gpa_turn.gateway_calls == [], "Router phải trả lời TRƯỚC, không được gọi LLM Gateway"
+
+    assert len(general_turn.gateway_calls) == 1
+    assert general_turn.gateway_calls[0]["request_type"] == "advisor_chat"
+
+
+def test_gpa_reply_short_circuits_before_rag_and_llm_call(chat):
+    """Khi Router đã có câu trả lời xác định, tab dừng lượt đó ngay (chạy lại để hiển thị) — không rơi tiếp xuống
+    truy xuất RAG/LLM Gateway, và lịch sử chỉ có đúng 1 câu trả lời cho câu hỏi đó."""
+    gpa_turn, general_turn = chat
+    assert gpa_turn.rag_calls == []
+    assert gpa_turn.gateway_calls == []
+    assert [m["role"] for m in gpa_turn.history] == ["user", "assistant"]
+    assert gpa_turn.history[0]["content"] == GPA_QUESTION
+    assert any("9.00" in text for text in gpa_turn.texts), "Câu trả lời của Calculator phải hiện trong khung chat"
+
+    assert len(general_turn.rag_calls) == 1, "Đối chứng: câu hỏi thường vẫn truy xuất RAG"

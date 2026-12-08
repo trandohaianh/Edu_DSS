@@ -1,6 +1,6 @@
 # EduDSS — Cơ sở dữ liệu (schema PostgreSQL)
 
-> **Trạng thái: BẢN NHÁP — chờ chủ dự án duyệt** (soạn 21/11/2026, dựa trên commit 6e9710d)
+> **Trạng thái: BẢN NHÁP — chờ chủ dự án duyệt** (soạn 21/11/2026, dựa trên commit 6e9710d; cập nhật 07/12/2026: thêm migration 11–12 và bảng `lp_school_settings`)
 
 Tài liệu này liệt kê **mọi bảng** EduDSS tạo trong PostgreSQL, quan hệ giữa chúng, phần chống lộ dữ liệu
 giữa các trường (Row Level Security, viết tắt RLS), và chuỗi migration. Mọi con số đều đếm lại từ code.
@@ -15,13 +15,13 @@ Tài liệu liên quan: [../architecture/ARCHITECTURE.md](../architecture/ARCHIT
 
 ## 1. Tóm tắt bằng lời thường
 
-- Có **54 bảng**, cộng bảng hệ thống `alembic_version` của Alembic:
+- Có **55 bảng**, cộng bảng hệ thống `alembic_version` của Alembic:
   - **41 bảng lõi** khai báo trong `dss/db/models.py` (gốc `Base`);
-  - **13 bảng nền tảng lớp học** tên bắt đầu bằng `lp_`, khai báo trong `dss/platform/models.py` (gốc `PlatformBase`).
-- Cách đếm: đếm dòng `__tablename__` trong hai file (`grep __tablename__` ra 54). Kiểm lại bằng cách nạp
-  metadata SQLAlchemy: 41 + 13 bảng; **86 ràng buộc khoá ngoại** (70 ở bảng lõi, 16 ở bảng `lp_*`).
-- Có **10 migration** Alembic, nối thành một chuỗi thẳng từ `4915552f6063` tới head `d2e3a6102601`.
-- **50/54 bảng** bật RLS (có `FORCE`). 4 bảng danh mục dùng chung không bật: `organizations`, `roles`,
+  - **14 bảng nền tảng lớp học** tên bắt đầu bằng `lp_`, khai báo trong `dss/platform/models.py` (gốc `PlatformBase`).
+- Cách đếm: đếm dòng `__tablename__` trong hai file (`grep __tablename__` ra 55). Kiểm lại bằng cách nạp
+  metadata SQLAlchemy: 41 + 14 bảng; **87 ràng buộc khoá ngoại** (70 ở bảng lõi, 17 ở bảng `lp_*`).
+- Có **12 migration** Alembic, nối thành một chuỗi thẳng từ `4915552f6063` tới head `b3d71e5a9c20`.
+- **51/55 bảng** bật RLS (có `FORCE`). 4 bảng danh mục dùng chung không bật: `organizations`, `roles`,
   `permissions`, `role_permissions`.
 - Gần như mọi bảng lõi đều có cột `organization_id` trỏ tới `organizations.id`. "Trường" (tenant) chính là
   một dòng trong `organizations` (`dss/db/models.py:13-15,53-54`).
@@ -113,7 +113,7 @@ Migration bật RLS ghi trong ngoặc. Nguồn chi tiết ở mục 5.
 
 Khoá chính các bảng này là chuỗi (UUID hoặc mã trường). Khoá ngoại thường **ghép nhiều cột**
 (`school_id` + `class_id` …), để một dòng không thể trỏ sang lớp của trường khác
-(`dss/platform/models.py:61-66`). Tất cả bật RLS trong `d2e3a6102601`.
+(`dss/platform/models.py:61-66`). Bật RLS trong `d2e3a6102601`; riêng `lp_school_settings` trong `b3d71e5a9c20`.
 
 | Bảng | Mục đích (1 dòng) | Khoá ngoại chính | RLS |
 |---|---|---|---|
@@ -130,6 +130,7 @@ Khoá chính các bảng này là chuỗi (UUID hoặc mã trường). Khoá ngo
 | `lp_school_allocations` | Cấp ghế/ngân sách AI cho một trường (`platform/models.py:227-242`) | `program_id`→`lp_programs`, `school_id`→`lp_schools` | lp-policy: trường mình, operator, thành viên; manager ghi |
 | `lp_school_summary_snapshots` | Ảnh chụp số liệu tổng hợp, ẩn khi nhóm dưới 5 người (`platform/models.py:245-258`) | `program_id`→`lp_programs`, `school_id`→`lp_schools` | lp-policy: Admin trường mình, thành viên chương trình |
 | `lp_audit_events` | Nhật ký kiểm toán của nền tảng (`platform/models.py:261-270`) | — (cột `school_id`, `program_id` không có khoá ngoại) | lp-policy: theo trường, chương trình hoặc operator |
+| `lp_school_settings` | Ngưỡng mức nắm vững theo chủ đề của từng trường, một dòng mỗi trường (`platform/models.py:273-287`) | `school_id`→`lp_schools` | lp-policy: đọc trong trường mình; chỉ Admin trường ghi |
 
 ## 3. Sơ đồ quan hệ (ER)
 
@@ -270,6 +271,7 @@ erDiagram
     lp_schools ||--o{ lp_school_allocations : "school_id"
     lp_programs ||--o{ lp_school_summary_snapshots : "program_id"
     lp_schools ||--o{ lp_school_summary_snapshots : "school_id"
+    lp_schools ||--o| lp_school_settings : "school_id"
 ```
 
 Ghi chú:
@@ -292,8 +294,8 @@ Ghi chú:
 
 ## 5. Bảng RLS (đếm lại)
 
-**Cách đếm:** đọc 10 file trong `dss/db/migrations/versions/`. Lấy mọi bảng có
-`ALTER TABLE … ENABLE ROW LEVEL SECURITY` trong hàm `upgrade()`. Đối chiếu với 54 tên `__tablename__`.
+**Cách đếm:** đọc 12 file trong `dss/db/migrations/versions/`. Lấy mọi bảng có
+`ALTER TABLE … ENABLE ROW LEVEL SECURITY` trong hàm `upgrade()`. Đối chiếu với 55 tên `__tablename__`.
 
 | Migration | Bảng bật RLS + FORCE | Số bảng | Nguồn |
 |---|---|---|---|
@@ -304,11 +306,12 @@ Ghi chú:
 | `6cfe48a652ca` | `dataset_provenance`, `feature_schema_provenance`, `drift_evaluations` | 3 | `6cfe48a652ca_…py:28,113-121` |
 | `35d62f0c6002` | `lms_connector_configs`, `lms_mapping_profiles` | 2 | `35d62f0c6002_…py:23,92-100` |
 | `d2e3a6102601` | 13 bảng `lp_*` (policy riêng theo trường / chương trình) | 13 | `d2e3a6102601_…py:224-238,263-343` |
-| **Tổng** | | **50 / 54** | |
+| `b3d71e5a9c20` | `lp_school_settings` (đọc trong trường mình; chỉ Admin của trường ghi) | 1 | `b3d71e5a9c20_…py:38-48` |
+| **Tổng** | | **51 / 55** | |
 
 - Lọc **trực tiếp** theo `organization_id`: 34 bảng.
 - Lọc **qua bảng cha**: 3 bảng.
-- **Policy riêng `lp_*`**: 13 bảng.
+- **Policy riêng `lp_*`**: 14 bảng.
 
 **Không bật RLS (4 bảng):** `organizations`, `roles`, `permissions`, `role_permissions`. Đây là danh mục
 dùng chung, không có `organization_id` (`dss/db/models.py:53-107`). Không thấy migration nào ghi lý do bỏ qua
@@ -334,9 +337,11 @@ Code tự kiểm điều này (`dss/db/schema_contract.py:40-44`).
 | 7 | `6cfe48a652ca` ml_provenance_and_drift | `a14b15c16d17` | Tạo 3 bảng nguồn gốc/drift, thêm 7 cột vào `model_versions`, RLS |
 | 8 | `35d62f0c6002` university_onboarding | `6cfe48a652ca` | Thêm `lifecycle_status`, `deployment_mode` cho `organizations`; tạo 2 bảng LMS và RLS (`35d62f0c6002_…py:38-56`) |
 | 9 | `9f3a1c7d2e46` rag_document_approval_workflow | `35d62f0c6002` | Thêm 9 cột phê duyệt vào `rag_documents` (mặc định `PENDING_REVIEW`) |
-| 10 | `d2e3a6102601` classroom_program_platform (**head**) | `9f3a1c7d2e46` | Tạo 13 bảng `lp_*` với RLS bắt buộc; thêm `rag_documents.course_code` (`d2e3a6102601_…py:1,263-270`) |
+| 10 | `d2e3a6102601` classroom_program_platform | `9f3a1c7d2e46` | Tạo 13 bảng `lp_*` với RLS bắt buộc; thêm `rag_documents.course_code` (`d2e3a6102601_…py:1,263-270`) |
+| 11 | `7b9e2c4f1a30` step9_file_store_parity | `d2e3a6102601` | Chỉ thêm cột cho kho chuyển từ tệp sang PostgreSQL (`ai_token_usage`, `predictions`, `consultations`); không thêm bảng (`7b9e2c4f1a30_…py:19-32`) |
+| 12 | `b3d71e5a9c20` school_mastery_thresholds (**head**) | `7b9e2c4f1a30` | Tạo `lp_school_settings`: hai mốc chia mức nắm vững theo chủ đề của từng trường (mặc định 6 và 8 khi chưa có dòng), RLS bắt buộc (`b3d71e5a9c20_…py:25-48`) |
 
-Đếm bảng tạo mới: 20 + 4 + 2 + 10 + 3 + 2 + 13 = **54**. Khớp với số `__tablename__`.
+Đếm bảng tạo mới: 20 + 4 + 2 + 10 + 3 + 2 + 13 + 1 = **55**. Khớp với số `__tablename__`.
 
 ## 7. Nâng cấp và quay lui schema
 

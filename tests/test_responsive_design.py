@@ -70,15 +70,32 @@ def test_bordered_card_row_equal_height_chain_covers_stlayoutwrapper():
     )
 
 
-def test_student_home_dashboard_cards_have_stable_keys_for_height_targeting():
+def _card_row(node, keys):
+    """Hàng st.columns có đúng len(keys) cột, cột thứ i chứa thẻ có key thứ i."""
+    from tests.fixtures.tab_apps_c import block_by_key
+
+    for child in getattr(node, "children", {}).values():
+        cols = [c for c in getattr(child, "children", {}).values() if c.type == "column"]
+        if len(cols) == len(keys) and all(block_by_key(col, k) is not None for col, k in zip(cols, keys, strict=True)):
+            return child
+        found = _card_row(child, keys)
+        if found is not None:
+            return found
+    return None
+
+
+def test_student_home_dashboard_cards_have_stable_keys_for_height_targeting(monkeypatch):
     """Đảm bảo 3 thẻ Dashboard Sinh viên vẫn giữ key= ổn định (dùng để đo/kiểm
-    chứng độc lập bằng Playwright ngoài bộ test này) -- nếu ai đó xoá key khi
-    sửa code sau này, test này báo ngay thay vì chỉ phát hiện lại bằng mắt."""
-    import inspect
+    chứng độc lập bằng Playwright ngoài bộ test này) và vẫn là 3 thẻ bo viền
+    nằm CÙNG một hàng cột (đúng bố cục mà luật CSS cân chiều cao ở trên nhắm
+    tới) -- nếu ai đó xoá key hay đổi bố cục khi sửa code sau này, test này báo
+    ngay thay vì chỉ phát hiện lại bằng mắt. Trang được dựng thật bằng AppTest."""
+    from tests.fixtures.tab_apps_c import block_by_key, render_student_home
 
-    from dss.tabs import home
-
-    source = inspect.getsource(home._render_student_home_dashboard)
-    assert 'key="student_home_card_forecast"' in source
-    assert 'key="student_home_card_factors"' in source
-    assert 'key="student_home_card_ai"' in source
+    at = render_student_home(monkeypatch)
+    assert not at.exception
+    keys = ["student_home_card_forecast", "student_home_card_factors", "student_home_card_ai"]
+    cards = [block_by_key(at.main, key) for key in keys]
+    assert all(card is not None for card in cards), dict(zip(keys, cards, strict=True))
+    assert all(card.proto.flex_container.border for card in cards), "3 thẻ phải là st.container(border=True)"
+    assert _card_row(at.main, keys) is not None, "3 thẻ phải nằm cùng 1 hàng st.columns, đúng thứ tự trái → phải"

@@ -17,6 +17,7 @@ from sklearn.model_selection import cross_val_score
 from sklearn.preprocessing import LabelEncoder
 
 from dss.config import OPENPYXL_AVAILABLE, XLSXWRITER_AVAILABLE
+from dss.core.compute_limits import get_n_jobs
 from dss.core.utils import _safe_n_splits, st_step_header
 from dss.security.export_safety import safe_for_spreadsheet
 
@@ -62,9 +63,9 @@ def rf_feature_importance(X, y, task_type="classification", n_estimators=200, ra
         raise ImportError("Thiếu sklearn.feature_selection / RandomForest. Không thể tính RF importance.")
     try:
         if task_type == "classification":
-            model = _RFC(n_estimators=n_estimators, random_state=random_state, n_jobs=-1)
+            model = _RFC(n_estimators=n_estimators, random_state=random_state, n_jobs=get_n_jobs())
         else:
-            model = _RFR(n_estimators=n_estimators, random_state=random_state, n_jobs=-1)
+            model = _RFR(n_estimators=n_estimators, random_state=random_state, n_jobs=get_n_jobs())
         # Fit trên dữ liệu (đổi NaN thành 0 tạm thời)
         X_fit = X.fillna(0) if isinstance(X, pd.DataFrame) else X
         model.fit(X_fit, y)
@@ -147,9 +148,9 @@ def select_by_rfe(X, y, estimator=None, k=20, task_type="classification", step=1
         raise ImportError("sklearn.feature_selection.RFE không khả dụng.")
     if estimator is None:
         estimator = (
-            _RFC(n_estimators=150, random_state=42, n_jobs=-1)
+            _RFC(n_estimators=150, random_state=42, n_jobs=get_n_jobs())
             if task_type == "classification"
-            else _RFR(n_estimators=150, random_state=42, n_jobs=-1)
+            else _RFR(n_estimators=150, random_state=42, n_jobs=get_n_jobs())
         )
     try:
         n_features_to_select = min(k, X.shape[1])
@@ -170,7 +171,7 @@ def select_by_selectfrommodel(X, y, task_type="classification", threshold="media
         raise ImportError("SelectFromModel không khả dụng.")
     try:
         if task_type == "classification":
-            base = _RFC(n_estimators=200, random_state=42, n_jobs=-1)
+            base = _RFC(n_estimators=200, random_state=42, n_jobs=get_n_jobs())
         else:
             safe_cv = _safe_n_splits(len(y), desired_folds=5, min_folds=2)
             base = LassoCV(cv=safe_cv, random_state=42)
@@ -722,7 +723,7 @@ def render_feature_analysis(df, feature_cols, target_col, task_type="classificat
             X_temp = df[feature_cols].select_dtypes(include=[np.number]).fillna(0)
             y_temp = target_series.fillna(target_series.mean())
             if len(X_temp.columns) > 0 and len(X_temp) > 10:
-                rf_temp = RandomForestRegressor(n_estimators=50, random_state=42, n_jobs=-1)
+                rf_temp = RandomForestRegressor(n_estimators=50, random_state=42, n_jobs=get_n_jobs())
                 rf_temp.fit(X_temp, y_temp)
                 for idx, feat in enumerate(X_temp.columns):
                     feature_importance[feat] = rf_temp.feature_importances_[idx]
@@ -731,7 +732,7 @@ def render_feature_analysis(df, feature_cols, target_col, task_type="classificat
 
             X_temp = df[feature_cols].select_dtypes(include=[np.number]).fillna(0)
             if len(X_temp.columns) > 0 and len(X_temp) > 10:
-                rf_temp = RandomForestClassifier(n_estimators=50, random_state=42, n_jobs=-1)
+                rf_temp = RandomForestClassifier(n_estimators=50, random_state=42, n_jobs=get_n_jobs())
                 rf_temp.fit(X_temp, target_encoded)
                 for idx, feat in enumerate(X_temp.columns):
                     feature_importance[feat] = rf_temp.feature_importances_[idx]

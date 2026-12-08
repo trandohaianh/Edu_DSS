@@ -7,9 +7,9 @@ python evals/run_evals.py --update-baseline
 ```
 
 Cổng chặn nằm ở `thresholds.json`. Ngoài ra không chỉ số nào được tụt quá 0,03 so với
-`baselines/{full,fast}.json`. Kết quả ghi vào `reports/evals/` (JSON, Markdown, `history.jsonl`) và
-tóm tắt trong CI. Workflow `.github/workflows/edudss-fullstack.yml` chạy bản đầy đủ, có cả RAG
-embedding thật vì runner truy cập được Hugging Face.
+`baselines/{full,fast}.json`. Kết quả ghi vào `reports/evals/` (JSON, Markdown, `history.jsonl`); chạy trong
+GitHub Actions thì thêm bản tóm tắt vào `$GITHUB_STEP_SUMMARY`. CI hiện có (`lint-test.yml`) và release gate CHƯA
+chạy bộ này: chạy tay trước khi phát hành. RAG embedding thật chỉ chạy khi tải được mô hình Hugging Face.
 
 ## Đo gì
 

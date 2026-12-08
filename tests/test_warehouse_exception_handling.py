@@ -7,7 +7,6 @@ exceptions) plus a warning log for observability."""
 
 from __future__ import annotations
 
-import inspect
 import json
 
 import pytest
@@ -46,11 +45,35 @@ def test_list_models_skips_corrupted_json_without_crashing(wh):
     assert models[0]["model_name"] == "good"
 
 
-def test_warehouse_source_no_longer_uses_base_exception():
+@pytest.mark.parametrize(
+    ("method", "file_name", "control_flow"),
+    [
+        ("list_datasets", "stop_data.json", KeyboardInterrupt),
+        ("list_models", "stop_model.json", SystemExit),
+        ("get_evaluation_data_for_rag", "stop_training.json", KeyboardInterrupt),
+        ("list_datasets", "stop_data.json", GeneratorExit),
+    ],
+    ids=["datasets-ctrl-c", "models-sys-exit", "evaluations-ctrl-c", "datasets-generator-exit"],
+)
+def test_control_flow_exceptions_while_reading_metadata_are_not_swallowed(
+    wh, monkeypatch, method, file_name, control_flow
+):
+    """Ctrl+C / tắt tiến trình xảy ra đúng lúc đang đọc một tệp metadata phải lan ra ngoài,
+    không bị coi như "tệp hỏng" rồi bỏ qua (lỗi cũ: `except BaseException`)."""
     import dss.core.warehouse as warehouse_module
 
-    source = inspect.getsource(warehouse_module)
-    assert "except BaseException:" not in source
+    with open(wh.metadata_path + "/" + file_name, "w", encoding="utf-8") as f:
+        json.dump({"created_at": "2026-01-01", "trained_at": "2026-01-01", "data_type": "evaluation"}, f)
+    real_load = warehouse_module.json.load
+
+    def load_interrupted(fp, *args, **kwargs):
+        if str(getattr(fp, "name", "")).endswith(file_name):
+            raise control_flow()
+        return real_load(fp, *args, **kwargs)
+
+    monkeypatch.setattr(warehouse_module.json, "load", load_interrupted)
+    with pytest.raises(control_flow):
+        getattr(wh, method)()
 
 
 # ------------------------------------------------------------------ audit 17/11/2026: ký artifact

@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from dss.core.compute_limits import get_n_jobs, training_slot
 from dss.core.target_utils import is_id_like
 
 # Tách theo chức năng (giữ tên cũ qua re-export để `model_service.X` vẫn dùng được):
@@ -122,7 +123,16 @@ def clear_prediction_training_state(prefix: str) -> None:
 
 
 def run_training(df, config, classification_trainer, regression_trainer, wh):
-    """Huấn luyện một lần, ghi `hub_*` trong session_state — dùng chung cho mọi chế độ dự đoán."""
+    """Huấn luyện một lần, ghi `hub_*` trong session_state — dùng chung cho mọi chế độ dự đoán.
+
+    Chạy trong một chỗ huấn luyện (`compute_limits.training_slot`): đã đủ số lượt huấn luyện cùng lúc thì
+    ném `TrainingBusyError` NGAY để giao diện báo "đang bận, thử lại sau" — không xếp hàng làm treo giao diện.
+    """
+    with training_slot():
+        _run_training_in_slot(df, config, classification_trainer, regression_trainer, wh)
+
+
+def _run_training_in_slot(df, config, classification_trainer, regression_trainer, wh):
     target_col = config["target_col"]
     selected_features = config["selected_features"]
     problem_type = config["problem_type"]
@@ -273,7 +283,7 @@ def preview_feature_importance(df, feature_cols, target_col):
     X = df[feature_cols].fillna(df[feature_cols].mean())
     y = df[target_col].fillna(df[target_col].mean())
 
-    model = RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1)
+    model = RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=get_n_jobs())
     model.fit(X, y)
 
     return pd.DataFrame(
@@ -357,7 +367,7 @@ def model_lifecycle_badge_text(model: dict) -> str:
 
 
 def resolve_production_for_prediction(wh, dataset_id, target_col):
-    """Nguồn DUY NHẤT mà các tab Dự đoán (Nhập tay/Từ file/Hàng loạt) dùng để lấy
+    """Nguồn DUY NHẤT mà các tab Dự đoán (Nhập tay/Dữ liệu đã có/Hàng loạt) dùng để lấy
     model — luôn tra Model Registry (`model_registry.resolve_production`), KHÔNG
     bao giờ đọc `st.session_state.hub_pipelines` (vốn chỉ phản ánh lượt train/so
     sánh gần nhất của phiên hiện tại, có thể không phải bản Admin đã duyệt).

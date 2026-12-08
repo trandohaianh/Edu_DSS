@@ -13,7 +13,7 @@ import socket
 import pytest
 
 _NAV = ".st-key-dss_main_nav_rail"
-_FOOTER = ".st-key-dss_sidebar_footer"
+_TOPBAR = ".st-key-dss_topbar"  # tài khoản + công tắc sáng/tối + đăng xuất (góc trên phải)
 _ADMIN_ONLY_LABELS = ("Người dùng", "Cấu hình AI", "Tích hợp LMS/CMS", "Báo cáo & giám sát", "Cài đặt", "Mô hình ML")
 
 
@@ -53,16 +53,24 @@ def test_login_page_shows_provisioning_help_and_no_demo_or_dev_chrome(browser, b
 
 def test_logout_returns_to_login_screen(login, wait_ready):
     page = login("giangvien", "gv123")
-    page.locator(_FOOTER).get_by_role("button", name="Đăng xuất").click()
+    assert page.locator("[data-testid='stSidebar']").get_by_role("button", name="Đăng xuất").count() == 0
+    page.locator(_TOPBAR).get_by_role("button", name="Đăng xuất").click()
     page.locator("input[aria-label='Mật khẩu']").wait_for(timeout=30000)
     assert page.locator(_NAV).count() == 0
 
 
 # ---------------------------------------------------------------- theme
+def _theme_switch(page):
+    """Công tắc trượt sáng/tối ở thanh trên cùng. Chưa chọn lần nào thì có 2 công tắc (theo HĐH),
+    CSS chỉ hiện 1 — trình đọc màn hình cũng chỉ thấy đúng 1 ô "Chế độ tối"."""
+    bar = page.locator(_TOPBAR)
+    assert bar.get_by_role("checkbox", name="Chế độ tối").count() == 1
+    return bar.locator("label[data-baseweb='checkbox']:visible").first
+
+
 def test_theme_switch_changes_real_colours_both_ways(login, wait_ready):
     page = login("giangvien", "gv123")
-    footer = page.locator(_FOOTER)
-    footer.get_by_role("button", name="Tối", exact=True).click()
+    _theme_switch(page).click()
     page.locator(".dss-marker.dss-theme-dark").wait_for(state="attached", timeout=20000)
     page.wait_for_timeout(800)
     assert _app_bg(page) == "rgb(15, 23, 42)"
@@ -70,7 +78,8 @@ def test_theme_switch_changes_real_colours_both_ways(login, wait_ready):
         "() => getComputedStyle(document.querySelector('[data-testid=\"stTextInput\"] [data-baseweb=\"input\"]')).backgroundColor"
     )
     assert input_bg != "rgb(255, 255, 255)", "Ô nhập liệu vẫn nền trắng ở chế độ tối"
-    footer.get_by_role("button", name="Sáng", exact=True).click()
+    assert page.locator(_TOPBAR).get_by_role("checkbox", name="Chế độ tối").is_checked()
+    _theme_switch(page).click()
     page.locator(".dss-marker.dss-theme-light").wait_for(state="attached", timeout=20000)
     page.wait_for_timeout(800)
     assert _app_bg(page) == "rgb(248, 251, 255)"  # --bg-primary #F8FBFF (main.css, light)
@@ -81,7 +90,7 @@ def test_student_primary_journey_and_nav_scope(login, wait_ready):
     page = login("sv911", "sv911123")
     txt = page.inner_text("body")
     assert "Xin chào, SV911" in txt
-    assert "Việc nên làm tiếp theo" in txt
+    assert "Việc tiếp theo" in txt
     nav = _nav_text(page)
     for label in _ADMIN_ONLY_LABELS + ("Dashboard", "Kho dữ liệu", "Khám phá dữ liệu"):
         assert label not in nav, f"Sinh viên thấy mục điều hướng {label!r}"
@@ -213,6 +222,43 @@ def test_student_pages_usable_on_phone(browser, base_url, wait_ready, width, hei
             buttons = nav.get_by_role("button")
             for i in range(buttons.count()):
                 assert buttons.nth(i).bounding_box()["height"] >= 40, "Nút điều hướng thấp hơn 40px, khó chạm"
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("width,height", [(390, 844), (320, 640)])
+def test_phone_menu_button_is_labelled_and_lines_up_with_the_top_bar(browser, base_url, wait_ready, width, height):
+    """Giảng viên/quản trị không có hàng 4 nút như sinh viên: trên điện thoại, nút mở menu là cách DUY NHẤT
+    để chuyển trang. Nó phải có chữ "Menu" (cả tên cho trình đọc màn hình), cùng hàng và cùng chiều cao
+    với ô tài khoản, không đè lên ô đó, và bấm vào thì mở menu bên."""
+    ctx = browser.new_context(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
+    try:
+        page = ctx.new_page()
+        page.goto(base_url, wait_until="domcontentloaded")
+        page.locator("input[aria-label='Mật khẩu']").wait_for(timeout=90000)
+        page.fill("input[aria-label='Tên đăng nhập / Mã số sinh viên']", "giangvien")
+        page.fill("input[aria-label='Mật khẩu']", "gv123")
+        page.get_by_role("button", name="Đăng nhập").click()
+        page.locator(_NAV).wait_for(state="attached", timeout=240000)
+        wait_ready(page)
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        menu.wait_for(state="visible", timeout=30000)
+        # Nút Menu ghim cố định; khối tài khoản cuộn theo trang → so ở đầu trang.
+        page.evaluate("() => { document.querySelectorAll('*').forEach((e) => { e.scrollTop = 0; }); }")
+        page.wait_for_timeout(300)
+        box = menu.bounding_box()
+        account = page.locator(".st-key-dss_account_bar").bounding_box()
+        assert abs(box["height"] - account["height"]) <= 2, (box, account)
+        assert abs((box["y"] + box["height"] / 2) - (account["y"] + account["height"] / 2)) <= 2, (box, account)
+        assert box["x"] + box["width"] <= account["x"] - 4, f"nút Menu đè lên ô tài khoản ở {width}px"
+        assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+        menu.click()
+        sidebar = page.locator("[data-testid='stSidebar']")
+        page.wait_for_function(
+            "document.querySelector('[data-testid=\"stSidebar\"]').getAttribute('aria-expanded') === 'true'",
+            timeout=15000,
+        )
+        sidebar.get_by_role("button", name="Phân tích rủi ro", exact=True).wait_for(state="visible", timeout=15000)
     finally:
         ctx.close()
 

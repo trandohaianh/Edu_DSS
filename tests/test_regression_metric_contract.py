@@ -5,33 +5,72 @@ folds), RMSE as the PRIMARY final-ranking metric (penalizes large errors
 more — appropriate for an at-risk-student warning system where a large miss
 matters more than several small ones), R2/MAE as SECONDARY metrics still
 shown alongside. This test exists so a future change to either side of the
-contract must consciously break it, not silently drift apart again."""
+contract must consciously break it, not silently drift apart again.
+
+Phía tuning được kiểm bằng hành vi: chạy RegressionTrainer thật trên dữ liệu nhỏ,
+ghi lại tham số mà GridSearchCV (trong ``dss.core.tuning``) thực sự nhận."""
 
 from __future__ import annotations
 
-import inspect
+import warnings
+from collections import OrderedDict
 
+warnings.filterwarnings("ignore")
+
+import numpy as np
 import pandas as pd
+import pytest
 
-from dss.core import trainers
-from dss.services.model_service import resolve_ranking_col
+from dss.core import tuning
+from dss.core.trainers import RegressionTrainer
+from dss.services.model_service import build_metrics_dataframe, resolve_ranking_col
 
 
-def test_gridsearch_tuning_uses_mae_scoring():
-    source = inspect.getsource(trainers.RegressionTrainer)
-    assert 'scoring="neg_mean_absolute_error"' in source, (
+@pytest.fixture(scope="module")
+def tuned_regression_run():
+    """Một lượt huấn luyện hồi quy thật (Random Forest có dò lưới) với GridSearchCV bị theo dõi."""
+    rng = np.random.default_rng(3)
+    frame = pd.DataFrame({"f1": rng.normal(size=60), "f2": rng.normal(size=60)})
+    frame["next_score"] = 3 * frame["f1"] - frame["f2"] + rng.normal(scale=0.3, size=60)
+
+    grid_search_calls: list[dict] = []
+    real_grid_search = tuning.GridSearchCV
+
+    def spy_grid_search(*args, **kwargs):
+        grid_search_calls.append(kwargs)
+        return real_grid_search(*args, **kwargs)
+
+    trainer = RegressionTrainer()
+    # Lưới nhỏ cho nhanh — hợp đồng metric không phụ thuộc kích thước lưới.
+    trainer.param_grids["Random Forest Regressor"] = {"model__n_estimators": [5, 10]}
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("EDUDSS_N_JOBS", "1")  # không khởi động tiến trình con joblib: test nhanh hơn nhiều
+        mp.setattr(tuning, "GridSearchCV", spy_grid_search)
+        mp.setattr(
+            tuning, "_BEST_PARAMS_CACHE", OrderedDict()
+        )  # không dùng lại tham số đã nhớ -> GridSearchCV chạy thật
+        results, *_ = trainer.train_and_evaluate(
+            frame, ["f1", "f2"], "next_score", ["Random Forest Regressor"], cv_folds=3, save_model=False
+        )
+    return results, grid_search_calls
+
+
+def test_gridsearch_tuning_uses_mae_scoring(tuned_regression_run):
+    results, calls = tuned_regression_run
+    assert len(calls) == 1, "Random Forest Regressor có lưới tham số -> phải dò bằng GridSearchCV đúng 1 lần"
+    assert calls[0]["scoring"] == "neg_mean_absolute_error", (
         "Hợp đồng metric: GridSearchCV tuning cho hồi quy phải dùng MAE (ít nhạy ngoại lai)."
     )
+    # cv_mean báo cáo là MAE dương (đã đổi dấu từ neg_mean_absolute_error), không phải điểm âm.
+    assert results["Random Forest Regressor"]["cv_mean"] > 0
 
 
-def test_gridsearch_uses_single_metric_refit_no_ambiguity():
+def test_gridsearch_uses_single_metric_refit_no_ambiguity(tuned_regression_run):
     """refit=True (đơn tiêu chí, không phải multi-metric refit callable) —
     không có nhập nhằng metric nào được refit."""
-    # GridSearchCV nay nằm trong dss.core.tuning.tuned_fit (có ghi nhớ tham số).
-    from dss.core import tuning
-
-    assert "tuning.tuned_fit(" in inspect.getsource(trainers.RegressionTrainer)
-    assert "refit=True" in inspect.getsource(tuning.tuned_fit)
+    _results, calls = tuned_regression_run
+    assert calls[0]["refit"] is True
+    assert isinstance(calls[0]["scoring"], str), "Một tiêu chí duy nhất, không phải dict/list nhiều metric"
 
 
 def test_ranking_col_primary_metric_is_rmse_for_regression():
@@ -51,13 +90,12 @@ def test_ranking_col_falls_back_to_r2_when_rmse_absent():
     assert ascending is False, "R2 Score càng cao càng tốt -> sort descending."
 
 
-def test_mae_and_r2_still_reported_as_secondary_metrics():
+def test_mae_and_r2_still_reported_as_secondary_metrics(tuned_regression_run):
     """Hợp đồng KHÔNG được ẩn MAE/R2 khỏi báo cáo chỉ vì RMSE là primary —
-    cả 2 vẫn phải xuất hiện trong bảng kết quả (kiểm tra qua chính cấu trúc
-    cột build_metrics_dataframe tạo ra, không lặp lại toàn bộ pipeline)."""
-    from dss.services.model_service import build_metrics_dataframe
-
-    source = inspect.getsource(build_metrics_dataframe)
-    assert '"MAE"' in source or "'MAE'" in source
-    assert '"R2 Score"' in source or "'R2 Score'" in source
-    assert '"RMSE"' in source or "'RMSE'" in source
+    cả 2 vẫn phải xuất hiện trong bảng kết quả dựng từ kết quả huấn luyện thật."""
+    results, _calls = tuned_regression_run
+    metrics_df = build_metrics_dataframe(results, "reg")
+    row = metrics_df.loc["Random Forest Regressor"]
+    for column in ("RMSE", "MAE", "R2 Score"):
+        assert column in metrics_df.columns, column
+        assert row[column] == pytest.approx(results["Random Forest Regressor"][column]), column

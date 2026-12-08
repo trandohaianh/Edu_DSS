@@ -131,8 +131,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--execute", action="store_true", help="ghi vào PostgreSQL (mặc định chỉ đếm)")
     args = parser.parse_args(argv)
-    print(json.dumps({"event": "file_stores_migration", "execute": args.execute, "stores": migrate(args.execute)},
-                     ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {"event": "file_stores_migration", "execute": args.execute, "stores": migrate(args.execute)},
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 

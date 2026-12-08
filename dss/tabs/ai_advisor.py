@@ -315,7 +315,7 @@ def _render_teacher_provider_picker(llm_integration, available_map):
     SẴN SÀNG (đã có key qua secrets/env, hoặc chạy local), KHÔNG có ô nhập API
     key nào (không xem/sửa được secrets). Ưu tiên mặc định hệ thống do Admin đặt
     (`admin_ai_config`) nếu provider đó vẫn sẵn sàng."""
-    st.markdown("#### Chọn nguồn AI")
+    st.markdown("#### Nguồn AI")
     ready = _list_ready_cloud_providers(llm_integration, available_map)
     label_map = {
         "huggingface": "Hugging Face (Local/Cloud)",
@@ -939,7 +939,7 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
         use_embedding = _cfg["use_embedding"]
         use_warehouse_data = _cfg["use_warehouse_data"]
     elif role == "Giảng viên / CVHT":
-        with st.expander("Chọn nguồn AI", expanded=False):
+        with st.expander("Nguồn AI", expanded=False):
             _cfg = _render_teacher_provider_picker(llm_integration, available_map)
         llm_type = _cfg["llm_type"]
         selected_provider = _cfg["selected_provider"]
@@ -1087,7 +1087,14 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
                     st.session_state[_chat_demo_confirmed_key] = True
 
             _typed_question = st.chat_input("Nhập câu hỏi của bạn...", key="ai_chat_input")
-            _question = st.session_state.get(_chat_pending_q_key) or _pending_question or _typed_question
+            _waiting_question = st.session_state.get(_chat_pending_q_key)
+            if _waiting_question and not st.session_state.get(_chat_demo_confirmed_key):
+                # Câu hỏi đang chờ người dùng chọn ở các nút phía trên: KHÔNG xử lý lại ở lượt
+                # chạy lại (trước đây mỗi lượt lại thêm câu hỏi vào lịch sử, truy xuất RAG rồi
+                # st.rerun(), thành vòng chạy lại không dừng). Chỉ xử lý câu hỏi MỚI nếu có.
+                _question = _pending_question or _typed_question
+            else:
+                _question = _waiting_question or _pending_question or _typed_question
 
             if _question:
                 _is_replaying_pending = _question == st.session_state.get(_chat_pending_q_key) and st.session_state.get(
@@ -1230,9 +1237,16 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
                     # PAYLOAD_AUDIT.md). Dùng sanitize_conversation_turn_for_
                     # provider() (mạnh hơn sanitize_pii_from_text() — thêm cả
                     # MSSV + tên tự giới thiệu) cho MỖI lượt trước khi ghép.
+                    # Mã SV có trong dữ liệu đang nạp: che cả mã không theo dạng "SV + số" (08/12/2026, Q2).
+                    # Chỉ lấy từ cột mã (không lấy cột tên: che theo tên một chữ dễ che nhầm từ thường).
+                    _known_ids = (
+                        df[student_id_col].dropna().astype(str).unique().tolist()
+                        if student_id_col in ("student_id", "id", "Student ID", "ID")
+                        else []
+                    )
                     _history_snippet = "\n".join(
                         f"{'Người dùng' if m['role'] == 'user' else 'Trợ lý'}: "
-                        f"{privacy_service.sanitize_conversation_turn_for_provider(m['content'])}"
+                        f"{privacy_service.sanitize_conversation_turn_for_provider(m['content'], _known_ids)}"
                         for m in _chat_history[-6:-1]
                     )
                     # Khử PII trước khi đưa vào ngữ cảnh gửi LLM (dss/services/privacy_service.py)
@@ -1263,7 +1277,10 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
                         system_instructions=_chat_system_instructions,
                         student_context=_full_student_context,
                         retrieved_chunks=_chat_docs,
-                        user_query=_question,
+                        # Câu hỏi đang gõ cũng là văn bản tự do: khử email/SĐT/MSSV/tên như lịch sử ở trên
+                        # trước khi gửi nhà cung cấp AI (06/12/2026). Lịch sử trên màn hình giữ nguyên câu đã gõ.
+                        user_query=privacy_service.sanitize_conversation_turn_for_provider(_question, _known_ids),
+                        known_student_ids=_known_ids,
                     )
 
                     _chat_kwargs = {"model_name": _chat_auto["model_name"]}
@@ -1517,7 +1534,8 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
     _provider_actually_ready = available_map.get(llm_type, False) and not (
         selected_provider in ["gemini", "groq", "openai"] and not resolved_api_key
     )
-    _run_clicked = st.button(_run_llm_btn_label, type="primary", key="run_llm")
+    # guarded_button: nút bị vô hiệu trong lúc đang gọi AI — bấm đúp không gọi nhà cung cấp lần hai.
+    _run_clicked = ui_kit.guarded_button(_run_llm_btn_label, type="primary", key="run_llm")
 
     if _run_clicked:
         if _provider_actually_ready:

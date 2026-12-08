@@ -13,6 +13,7 @@ import streamlit as st
 from dss.platform.context import current_actor
 from dss.services import classroom_learning_service as learning
 from dss.services import classroom_service as classes
+from dss.tabs.assessment_feedback_view import render_attempt_review, render_mastery_thresholds
 
 _logger = logging.getLogger(__name__)
 
@@ -157,33 +158,6 @@ def _author_assessments(actor, class_id, assessments):
                         st.rerun()
 
 
-def _show_attempts(actor, class_id, assessments):
-    attempts = learning.list_my_attempts(actor, class_id)
-    if not attempts:
-        return attempts
-    by_id = {item["id"]: item for item in assessments}
-    st.subheader("Kết quả đã lưu")
-    st.dataframe(
-        [
-            {
-                "Bài đánh giá": by_id.get(item["assessment_id"], {}).get("title", "Bài đã lưu"),
-                "Phiên bản": by_id.get(item["assessment_id"], {}).get("version"),
-                "Thời điểm": item["submitted_at"],
-                "Điểm / 10": item["score"],
-                "Số câu đúng": item["correct_count"],
-                "Tổng số câu": item["total_count"],
-            }
-            for item in attempts
-        ],
-        hide_index=True,
-    )
-    st.caption("Kết quả từng chủ đề trong lượt làm mới nhất:")
-    st.dataframe(
-        [{"Chủ đề": topic, "Điểm / 10": score} for topic, score in attempts[0]["topic_scores"].items()], hide_index=True
-    )
-    return attempts
-
-
 def _take_assessment(actor, class_id, assessments, attempts):
     published = [item for item in assessments if item["status"] == "published"]
     if not published:
@@ -223,7 +197,7 @@ def _take_assessment(actor, class_id, assessments, attempts):
         for index, question in enumerate(assessment["questions"]):
             answers.append(
                 st.radio(
-                    f"{index + 1}. {question['text']}",
+                    f"Câu {index + 1}: {question['text']}",
                     range(len(question["options"])),
                     format_func=lambda option, choices=question["options"]: choices[option],
                     index=None,
@@ -237,54 +211,6 @@ def _take_assessment(actor, class_id, assessments, attempts):
                 learning.submit_attempt(actor, assessment_id, answers, st.session_state[token_key])
                 st.session_state[completed_key] = True
                 st.rerun()
-
-
-def _show_plans(actor, class_id):
-    plans = learning.list_my_plans(actor, class_id)
-    st.subheader("Kế hoạch học tập")
-    if not plans:
-        st.caption("Sau bài đánh giá đầu tiên, kế hoạch sẽ được lưu theo kết quả từng chủ đề.")
-        return
-    by_id = {item["id"]: item for item in plans}
-    selected = st.selectbox(
-        "Phiên bản kế hoạch",
-        list(by_id),
-        format_func=lambda key: f"v{by_id[key]['version']} · {by_id[key]['created_at'][:10]}",
-        key="plan_pick_" + actor.school_id + "_" + actor.username + "_" + class_id,
-    )
-    record = by_id[selected]
-    plan = record["plan"]
-    for message in plan.get("missing_evidence", []):
-        st.info(message)
-    with st.expander("Căn cứ lập kế hoạch"):
-        st.write(plan.get("evidence_used", []))
-        source = plan.get("source_assessment", {})
-        st.caption(f"Bài đánh giá: {source.get('title', '')} · v{source.get('version', '')}")
-    for index, activity in enumerate(plan.get("activities", [])):
-        st.write(activity["objective"])
-        st.caption(activity["method"])
-        for resource_id in activity.get("approved_resource_ids", []):
-            detail = plan.get("resource_details", {}).get(resource_id, {})
-            title = detail.get("title", resource_id)
-            resource_key = f"plan_resource_{selected}_{index}_{resource_id}"
-            with st.expander("Học liệu: " + title):
-                if st.button("Đọc học liệu", key=resource_key + "_open"):
-                    st.session_state[resource_key] = True
-                if st.session_state.get(resource_key):
-                    try:
-                        resource = learning.get_plan_resource(actor, selected, resource_id)
-                        if resource["kind"] == "cms_lesson":
-                            st.markdown(resource["content"], unsafe_allow_html=False)
-                        else:
-                            st.link_button("Mở tài liệu được duyệt", resource["url"])
-                    except (PermissionError, LookupError) as exc:
-                        st.warning(str(exc))
-        before = bool(record.get("completion", {}).get(str(index), False))
-        after = st.checkbox("Đã hoàn thành hoạt động", value=before, key=f"class_plan_{selected}_{index}")
-        if before != after:
-            learning.set_plan_activity_completed(actor, selected, index, after)
-            st.rerun()
-    st.caption("Tiến độ hoạt động do bạn tự đánh dấu; kết quả từng chủ đề được ghi nhận qua bài đánh giá.")
 
 
 def _staff_progress(actor, class_id):
@@ -358,6 +284,7 @@ def classroom_tab():
                     if st.form_submit_button("Tạo lớp"):
                         classes.create_class(actor, code, course, title, term)
                         st.rerun()
+            render_mastery_thresholds(actor)
         rows = classes.list_my_classes(actor)
         if not rows:
             st.info("Chưa có lớp học được phân công hoặc ghi danh cho tài khoản này.")
@@ -375,12 +302,14 @@ def classroom_tab():
             _manage_class(actor, classroom)
         assessments = learning.list_assessments(actor, class_id)
         if actor.role == classes.STUDENT:
-            attempts = _show_attempts(actor, class_id, assessments)
+            attempts = render_attempt_review(actor, class_id, assessments)
+            st.subheader("Làm bài đánh giá")
             if classroom["status"] == "active":
                 _take_assessment(actor, class_id, assessments, attempts)
+                if not attempts:
+                    st.caption("Sau khi nộp bài, bạn sẽ thấy câu làm sai, chủ đề cần củng cố và lộ trình ôn tập.")
             else:
-                st.info("Lớp đã đóng. Bạn có thể xem kết quả và kế hoạch đã lưu.")
-            _show_plans(actor, class_id)
+                st.info("Lớp đã đóng. Bạn có thể xem kết quả và lộ trình đã lưu.")
             for item in classes.list_interventions(actor, class_id):
                 st.info(item["action"])
         else:

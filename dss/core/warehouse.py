@@ -424,9 +424,7 @@ class DataWarehouse:
                 performed_by=consultation_data.get("performed_by") or _current_actor().get("username"),
                 performed_by_role=consultation_data.get("performed_by_role") or _current_actor().get("role"),
                 details=self._sanitize_for_json(
-                    consultation_repository.details_from_local(
-                        {**consultation_data, "top_documents": top_documents}
-                    )
+                    consultation_repository.details_from_local({**consultation_data, "top_documents": top_documents})
                 ),
             )
         else:
@@ -598,6 +596,10 @@ class DataWarehouse:
         # this call is a no-op unless EDUDSS_ML_PROVENANCE_STORE=postgres is
         # explicitly set, and can never fail this method (see
         # dss/services/ml_provenance.py::record_training_provenance).
+        # Kiểm cờ TRƯỚC khi lấy mã trường: ở chế độ tệp không có EDUDSS_ORGANIZATION_ID,
+        # gọi _current_organization_id() sẽ ném lỗi và ghi cảnh báo giả ở mỗi lần huấn luyện.
+        if not is_postgres_enabled("ML_PROVENANCE"):
+            return training_id, training_metadata
         try:
             from dss.services import ml_provenance
 

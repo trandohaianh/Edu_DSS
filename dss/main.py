@@ -19,15 +19,13 @@ import plotly.express as px
 import streamlit as st
 
 from dss.config import (
-    THEME_LABELS,
-    THEME_MODES,
     apply_plotly_patches,
-    current_theme,
     inject_styles,
     install_display_text_filter,
     setup_page,
 )
 from dss.core import bootstrap_service
+from dss.core.compute_limits import TrainingBusyError, training_slot
 from dss.core.data_helpers import generate_data, generate_lms_data, load_data
 from dss.core.init_app import clear_all_session_state_for_new_data, init_trainers_and_warehouse
 from dss.core.logging_config import get_logger
@@ -60,7 +58,7 @@ from dss.services.model_service import (
 from dss.services.model_service import (
     run_training as _run_ml_hub_training,
 )
-from dss.tabs import loading_screen, ui_kit
+from dss.tabs import loading_screen, top_bar, ui_kit
 from dss.tabs.admin_reports import admin_reports_tab
 from dss.tabs.admin_settings import admin_integration_tab, admin_settings_tab, admin_users_tab
 from dss.tabs.advisory import student_advisory_tab
@@ -133,7 +131,7 @@ if not subscription_service.render_subscription_gate(current_role):
             st.session_state["_subscription_settings_open"] = True
         if st.session_state.get("_subscription_settings_open"):
             admin_settings_tab()
-    if st.button("Đăng xuất", key="locked_logout"):  # màn khoá không có sidebar, nên cần nút riêng
+    if st.button("Đăng xuất", key="locked_logout"):  # màn khoá không có thanh trên cùng, nên cần nút riêng
         auth_service.logout()
         st.rerun()
     st.stop()
@@ -209,8 +207,8 @@ if st.session_state.get("_workspace_ready_for") != _ready_key:
         st.stop()
 
 # ============================================================================
-# APP SHELL (C1.3) — sidebar: thương hiệu · điều hướng theo vai trò · hồ sơ/giao
-# diện/đăng xuất. Chỉ dựng SAU khi xác thực và workspace đã sẵn sàng.
+# APP SHELL (C1.3) — sidebar: thương hiệu · điều hướng theo vai trò; thanh trên
+# cùng: tài khoản · sáng/tối · đăng xuất. Chỉ dựng SAU khi xác thực và workspace đã sẵn sàng.
 # ============================================================================
 st.sidebar.markdown(
     """
@@ -316,35 +314,14 @@ with st.sidebar.container(key="dss_main_nav_rail"):
         for it in remaining_tabs:
             _render_nav_item(it)
 
-# Chân sidebar — dựng NGAY sau menu (trước nội dung trang) để luôn hiện kể cả
-# khi trang con gọi st.stop().
-_ROLE_DISPLAY = {"Giảng viên / CVHT": "Giảng viên / Cố vấn học tập", "Sinh viên": "Sinh viên", "Admin": "Quản trị viên"}
-with st.sidebar.container(key="dss_sidebar_footer"):
-    _uname = str(_user.get("username") or "")
-    st.markdown(
-        "<div class='dss-profile'>"
-        f"<span class='dss-profile-avatar' aria-hidden='true'>{ui_kit._html.escape(_uname[:1].upper() or '?')}</span>"
-        "<div style='min-width:0;'>"
-        f"<div class='dss-profile-name'>{ui_kit._html.escape(_uname)}</div>"
-        f"<div class='dss-profile-role'>{_ROLE_DISPLAY.get(current_role, current_role)}</div>"
-        "</div></div>",
-        unsafe_allow_html=True,
-    )
-    _active_theme = current_theme()
-    _theme_choice = st.segmented_control(
-        "Giao diện",
-        options=list(THEME_MODES),
-        format_func=lambda m: THEME_LABELS[m],
-        default=_active_theme,
-        key="sidebar_theme_mode",
-        width="stretch",
-    )
-    if _theme_choice and _theme_choice != _active_theme:
-        st.session_state["dss_theme"] = _theme_choice
-        st.rerun()
-    if st.button("Đăng xuất", key="btn_logout", use_container_width=True):
-        auth_service.logout()
-        st.rerun()
+# Thanh trên cùng (góc trên bên phải vùng nội dung, mọi vai trò): ô tìm sinh viên (vai trò được phép),
+# tài khoản, công tắc sáng/tối, "Đăng xuất" — dss/tabs/top_bar.py. Dựng NGAY sau menu (trước nội dung
+# trang) để luôn hiện kể cả khi trang con gọi st.stop(). Sidebar chỉ còn thương hiệu + điều hướng.
+_tb_query = top_bar.render_top_bar(
+    _user,
+    current_role,
+    show_search=current_role in search_service.ROLES_ALLOWED_STUDENT_SEARCH,
+)
 
 # Thanh điều hướng trên cùng cho ĐIỆN THOẠI (MVP_SCOPE §6, AC-SV-09): trên màn hẹp,
 # sidebar Streamlit bị thu gọn và khó mở, nên sinh viên chuyển 4 trang chính bằng
@@ -421,21 +398,8 @@ if True:  # khối nội dung trang (giữ thụt lề cũ để diff gọn)
 
         _metrics.record_page_view(selected_main_tab, current_role)
 
-    # Thanh công cụ phía trên — CHỈ có ô tìm sinh viên cho vai trò được phép
-    # (search_service.ROLES_ALLOWED_STUDENT_SEARCH). Không còn chấm "Hệ thống
-    # hoạt động" (không dựa trên kiểm tra sức khoẻ thật) hay chuông đếm hoạt
-    # động (không phải thông báo thật).
-    _tb_query = ""
-    if current_role in search_service.ROLES_ALLOWED_STUDENT_SEARCH:
-        with st.container(key="dss_topbar"):
-            _tb_spacer, _tb_search = st.columns([2.2, 1], vertical_alignment="center")
-            with _tb_search:
-                _tb_query = st.text_input(
-                    "Tìm sinh viên theo mã số",
-                    placeholder="Tìm sinh viên theo mã số…",
-                    label_visibility="collapsed",
-                    key="topbar_student_search",
-                )
+    # Kết quả ô tìm sinh viên ở thanh trên cùng (ô chỉ có với vai trò trong
+    # search_service.ROLES_ALLOWED_STUDENT_SEARCH — top_bar.render_top_bar ở trên).
     if current_role in search_service.ROLES_ALLOWED_STUDENT_SEARCH and _tb_query:
         _search_results = search_service.search_students(df, _tb_query, role=current_role)
         with st.container(border=True):
@@ -616,7 +580,7 @@ if True:  # khối nội dung trang (giữ thụt lề cũ để diff gọn)
             else:
                 st.caption(
                     "**Huấn luyện mô hình**: chọn Target, Features, tham số và chạy train một lần. "
-                    "**Dự đoán**: chỉ dùng mô hình đã train — Nhập tay / Từ file / Hàng loạt."
+                    "**Dự đoán**: chỉ dùng mô hình đã train — Nhập tay / Dữ liệu đã có / Hàng loạt."
                 )
                 tab_eval_ml, tab_train_ml, tab_predict_ml = st.tabs(
                     ["Kết quả đánh giá mô hình", "Huấn luyện mô hình", "Dự đoán"]
@@ -683,17 +647,27 @@ if True:  # khối nội dung trang (giữ thụt lề cũ để diff gọn)
                                 elif "Kết hợp" in training_strategy:
                                     btn_train = "Tiến hành: Huấn luyện & kết hợp (Ensemble)"
 
-                                if st.button(btn_train, key="ml_hub_train_btn", type="primary", width="stretch"):
-                                    with st.spinner(
-                                        "Đang huấn luyện và đánh giá mô hình... "
-                                        "Thời gian có thể lâu hơn khi chọn nhiều mô hình."
-                                    ):
-                                        _clear_prediction_training_state("hub")
-                                        _run_ml_hub_training(df_train, train_config, clf, reg, wh)
-                                    # Tab "Kết quả đánh giá mô hình" được render TRƯỚC tab này trong
-                                    # cùng lượt chạy — rerun để nó hiển thị ngay kết quả vừa train.
-                                    st.session_state.hub_train_flash = True
-                                    st.rerun()
+                                # guarded_button: nút bị vô hiệu trong lúc đang train (chống bấm đúp).
+                                if ui_kit.guarded_button(
+                                    btn_train, key="ml_hub_train_btn", type="primary", width="stretch"
+                                ):
+                                    try:
+                                        with st.spinner(
+                                            "Đang huấn luyện và đánh giá mô hình... "
+                                            "Thời gian có thể lâu hơn khi chọn nhiều mô hình."
+                                        ):
+                                            # Giành chỗ huấn luyện TRƯỚC khi xoá kết quả cũ: hệ thống bận thì
+                                            # người dùng vẫn giữ kết quả lượt trước.
+                                            with training_slot():
+                                                _clear_prediction_training_state("hub")
+                                                _run_ml_hub_training(df_train, train_config, clf, reg, wh)
+                                    except TrainingBusyError as busy:
+                                        st.warning(f"⏳ {busy}")
+                                    else:
+                                        # Tab "Kết quả đánh giá mô hình" được render TRƯỚC tab này trong
+                                        # cùng lượt chạy — rerun để nó hiển thị ngay kết quả vừa train.
+                                        st.session_state.hub_train_flash = True
+                                        st.rerun()
                                 if st.session_state.pop("hub_train_flash", False):
                                     st.success(
                                         "✅ Huấn luyện xong. Xem chỉ số ở tab **Kết quả đánh giá mô hình**; "
@@ -916,7 +890,9 @@ if True:  # khối nội dung trang (giữ thụt lề cũ để diff gọn)
                 ai_advisor_tab(df, llm_integration, role=current_role, current_student_id=_sv_id_llm, wh=wh)
 
             elif selected_llm_tab == llm_tabs_list[1]:
-                student_advisory_tab(df, role=current_role, current_student_id=_sv_id_llm)
+                student_advisory_tab(
+                    df, role=current_role, current_student_id=_sv_id_llm, llm_integration=llm_integration
+                )
 
             elif selected_llm_tab == llm_tabs_list[2]:
                 learning_explainer_tab(

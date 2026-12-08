@@ -1,9 +1,15 @@
 """Bước 7, nhóm B (21/11/2026): tự đăng xuất, thông báo + đồng ý, giảng viên chỉ xem lớp mình,
-nút xuất/xoá dữ liệu cho Admin. Xem docs/security/SECURITY_CHECKLIST.md."""
+nút xuất/xoá dữ liệu cho Admin. Xem docs/security/SECURITY_CHECKLIST.md.
+
+Phần nối dây trong giao diện (cổng đăng nhập, cổng đồng ý, lọc dữ liệu giảng viên, bảng xuất/xoá) được dựng
+thật bằng AppTest — cả `dss/main.py` với đăng nhập giả (tests/fixtures/main_app_d.py) — và kiểm theo hành vi
+người dùng thấy, không đọc chữ trong mã nguồn."""
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -12,6 +18,7 @@ import streamlit as st
 from dss.platform import store
 from dss.platform.context import Actor
 from dss.services import classroom_service as classes
+from tests.fixtures.main_app_d import CLUSTER_TAB, DASHBOARD_TAB, STUDENT, rendered_text, run_main, run_script
 
 APP = Path(__file__).resolve().parents[1]
 ADMIN = Actor("1", "admin", "Admin")
@@ -53,10 +60,47 @@ def test_session_expires_only_after_idle_period(monkeypatch):
     st.session_state.pop("_auth_last_activity_at", None)
 
 
-def test_login_gate_checks_idle_before_returning_identity():
-    src = (APP / "dss/services/auth_service.py").read_text(encoding="utf-8")
-    gate = src[src.index("def render_login_gate") :]
-    assert gate.index("session_idle_expired()") < gate.index("return existing")
+_LOGIN_GATE_SCRIPT = """
+import streamlit as st
+from dss.services import auth_service
+
+user = auth_service.render_login_gate()
+st.session_state["_t_gate_user"] = user["username"] if user else None
+"""
+
+
+def _run_login_gate(tmp_path, *, idle_seconds: float):
+    now = time.time()
+    return run_script(
+        tmp_path,
+        _LOGIN_GATE_SCRIPT,
+        session={
+            "_authenticated": True,
+            "_auth_username": "sv001",
+            "_auth_role": STUDENT,
+            "_auth_student_id": "SV001",
+            "_auth_checked_at": now,  # vừa kiểm lại tài khoản: chỉ còn điều kiện "không thao tác quá lâu"
+            "_auth_last_activity_at": now - idle_seconds,
+        },
+    )
+
+
+def test_login_gate_logs_out_idle_session_instead_of_returning_identity(monkeypatch, tmp_path):
+    """Phiên đã đăng nhập nhưng bỏ không quá thời hạn: cổng đăng nhập phải đăng xuất và báo hết phiên, KHÔNG trả
+    danh tính cũ (nếu trả trước khi kiểm thời gian rảnh, máy bỏ quên vẫn vào thẳng được app)."""
+    monkeypatch.setenv("EDUDSS_DATA_ROOT", str(tmp_path))
+    monkeypatch.delenv("EDUDSS_IDLE_TIMEOUT_MINUTES", raising=False)
+
+    idle = _run_login_gate(tmp_path, idle_seconds=31 * 60)
+    assert not idle.exception, idle.exception
+    assert idle.session_state["_t_gate_user"] is None
+    assert "_authenticated" not in idle.session_state and "_auth_username" not in idle.session_state
+    assert any("hết hạn" in w.value for w in idle.warning), [w.value for w in idle.warning]
+
+    active = _run_login_gate(tmp_path, idle_seconds=60)
+    assert not active.exception, active.exception
+    assert active.session_state["_t_gate_user"] == "sv001"
+    assert not active.warning
 
 
 # ------------------------------------------------------------------ thông báo + đồng ý
@@ -93,9 +137,50 @@ def test_consent_is_recorded_per_user_and_version(platform, as_role):
     assert privacy_notice.has_accepted("sv002") is False
 
 
-def test_main_runs_consent_gate_right_after_login():
-    src = (APP / "dss/main.py").read_text(encoding="utf-8")
-    assert src.index("render_login_gate()") < src.index("render_consent_gate(_user)") < src.index("current_df")
+@pytest.fixture
+def consent_app(monkeypatch, tmp_path):
+    """Chạy cả dss/main.py cho sinh viên sv001 khi trường bật yêu cầu đồng ý. Bằng chứng đồng ý giữ trong bộ nhớ
+    (việc lưu thật vào kho platform đã có test_consent_is_recorded_per_user_and_version ở trên)."""
+    from dss.services import privacy_notice
+
+    accepted: set[str] = set()
+    monkeypatch.setattr(privacy_notice, "has_accepted", lambda username: username in accepted)
+    monkeypatch.setattr(privacy_notice, "record_acceptance", lambda username: accepted.add(username))
+
+    def _open():
+        return run_main(
+            monkeypatch,
+            tmp_path,
+            role=STUDENT,
+            username="sv001",
+            student_id="SV001",
+            env={"EDUDSS_PRIVACY_CONSENT_REQUIRED": "1"},
+        )
+
+    return _open
+
+
+def test_main_runs_consent_gate_right_after_login(consent_app):
+    """Ngay sau đăng nhập, chưa đồng ý thì chỉ thấy thông báo xử lý dữ liệu: chưa kiểm thuê bao, chưa nạp dữ liệu,
+    chưa dựng trang nào. Đồng ý xong mới vào app; lần sau (phiên mới) không hỏi lại."""
+    at, calls = consent_app()
+    assert not at.exception, at.exception
+    assert any("Thông báo về xử lý dữ liệu cá nhân" in m.value for m in at.markdown)
+    assert at.session_state["current_student_id"] == "SV001"  # danh tính đã có từ cổng đăng nhập
+    assert "current_df" not in at.session_state
+    for later_step in ("subscription_gate", "generate_data", "render_home_tab"):
+        assert later_step not in calls, later_step
+    assert at.button(key="privacy_notice_accept").disabled
+
+    at.checkbox(key="privacy_notice_ack").check().run()
+    at.button(key="privacy_notice_accept").click().run()  # ghi nhận đồng ý rồi st.rerun() vào app
+    assert not at.exception, at.exception
+    assert calls["subscription_gate"] and calls["generate_data"] and calls["render_home_tab"]
+
+    again, again_calls = consent_app()
+    assert not again.exception, again.exception
+    assert "privacy_notice_ack" not in {c.key for c in again.checkbox}
+    assert again_calls["render_home_tab"]
 
 
 # ------------------------------------------------------------------ giảng viên chỉ xem lớp mình
@@ -151,9 +236,31 @@ def test_scoped_grade_edits_merge_back_without_losing_other_classes():
     assert merged.set_index("student_id")["gpa"].to_dict() == {"SV001": 9.5, "SV002": 7.0, "SV003": 8.0, "SV004": 5.0}
 
 
-def test_main_filters_df_once_for_lecturers():
-    src = (APP / "dss/main.py").read_text(encoding="utf-8")
-    assert "scope_for_lecturer(df, _user[\"username\"], current_role)" in src
+def test_main_filters_df_once_for_lecturers(monkeypatch, tmp_path):
+    """dss/main.py lọc dữ liệu theo lớp được gán ở MỘT chỗ trước khi gọi trang: Dashboard và Phân cụm của giảng
+    viên chỉ nhận sinh viên lớp mình; bản đầy đủ vẫn giữ nguyên trong session_state.current_df."""
+    from dss.services import lecturer_scope
+
+    monkeypatch.setattr(lecturer_scope, "assigned_student_codes", lambda username: (1, {"SV001", "SV003"}))
+    at, calls = run_main(
+        monkeypatch,
+        tmp_path,
+        role=LECTURER,
+        username="gv_a",
+        df=_df(),
+        nav=DASHBOARD_TAB,
+        env={"EDUDSS_LECTURER_CLASS_SCOPE": "1"},
+    )
+    assert not at.exception, at.exception
+    ((dashboard_args, _kwargs),) = calls["main_dashboard_tab"]
+    assert sorted(dashboard_args[0]["student_id"]) == ["SV001", "SV003"]
+    assert any("Bạn đang xem 2 sinh viên thuộc 1 lớp được gán (trên tổng 4" in c.value for c in at.caption)
+    assert len(at.session_state["current_df"]) == 4
+
+    at.button(key=f"nav_btn_{CLUSTER_TAB}").click().run()
+    assert not at.exception, at.exception
+    ((cluster_args, _kwargs),) = calls["clustering_hybrid_tab"]
+    assert sorted(cluster_args[0]["student_id"]) == ["SV001", "SV003"]
 
 
 # ------------------------------------------------------------------ xuất/xoá dữ liệu cho Admin
@@ -165,12 +272,61 @@ def test_data_rights_panel_is_admin_only(as_role):
         admin_settings._student_data_rights_panel()
 
 
-def test_data_rights_panel_calls_lifecycle_and_confirms_erasure():
-    src = (APP / "dss/tabs/admin_settings.py").read_text(encoding="utf-8")
-    panel = src[src.index("def _student_data_rights_panel") :]
-    assert "data_lifecycle.export_student_data(" in panel
-    assert "data_lifecycle.erase_student_data(" in panel
-    assert "confirm == code and sure" in panel  # phải gõ lại mã + tick xác nhận
+_DATA_RIGHTS_SCRIPT = """
+from dss.tabs import admin_settings
+
+admin_settings._student_data_rights_panel()
+"""
+
+
+def test_data_rights_panel_calls_lifecycle_and_confirms_erasure(monkeypatch, tmp_path):
+    """Bảng "Yêu cầu về dữ liệu cá nhân": xuất bản sao và xoá đều đi qua data_lifecycle của đúng trường; nút xoá
+    chỉ bấm được khi đã gõ lại ĐÚNG mã sinh viên VÀ tick "không hoàn tác được"; người yêu cầu xoá được ghi lại."""
+    from dss.services import data_lifecycle
+
+    lifecycle_calls = []
+    monkeypatch.setenv("EDUDSS_ORGANIZATION_ID", "7")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/edudss_unused_in_this_test")
+    monkeypatch.setattr(
+        data_lifecycle,
+        "export_student_data",
+        lambda org_id, code: lifecycle_calls.append(("export", org_id, code)) or {"student": code},
+    )
+    report = SimpleNamespace(
+        as_dict=lambda: {"deleted": {"chat": 2, "pred": 1}, "anonymized": {"profile": 1}, "retained": {"grades": 4}}
+    )
+    monkeypatch.setattr(
+        data_lifecycle,
+        "erase_student_data",
+        lambda org_id, code, requested_by: lifecycle_calls.append(("erase", org_id, code, requested_by)) or report,
+    )
+    at = run_script(
+        tmp_path,
+        _DATA_RIGHTS_SCRIPT,
+        session={"_authenticated": True, "_auth_role": "Admin", "_auth_username": "admin1"},
+    )
+    assert not at.exception, at.exception
+    assert at.button(key="dr_export_btn").disabled and at.button(key="dr_erase_btn").disabled
+
+    at.text_input(key="dr_student_code").input("SV001").run()
+    assert not at.button(key="dr_export_btn").disabled
+    at.button(key="dr_export_btn").click().run()
+    assert lifecycle_calls == [("export", 7, "SV001")]
+    assert "Tải file JSON" in rendered_text(at.main)
+
+    at.checkbox(key="dr_erase_sure").check().run()
+    at.text_input(key="dr_erase_confirm").input("SV002").run()
+    assert at.button(key="dr_erase_btn").disabled, "Gõ lại sai mã thì không được xoá"
+    at.checkbox(key="dr_erase_sure").uncheck().run()
+    at.text_input(key="dr_erase_confirm").input("SV001").run()
+    assert at.button(key="dr_erase_btn").disabled, "Chưa tick xác nhận thì không được xoá"
+    at.checkbox(key="dr_erase_sure").check().run()
+    assert not at.button(key="dr_erase_btn").disabled
+
+    at.button(key="dr_erase_btn").click().run()
+    assert not at.exception, at.exception
+    assert lifecycle_calls[-1] == ("erase", 7, "SV001", "admin1")
+    assert any("Đã xoá 3 bản ghi, ẩn danh 1 hồ sơ, giữ 4 bản ghi học tập" in m.value for m in at.success)
 
 
 # ------------------------------------------------------------------ thư viện đã vá

@@ -4,6 +4,9 @@ navigation, authentication UI and honest status rendering.
 Rendering is exercised with Streamlit's AppTest (real script execution, real
 widgets) where behaviour matters; static checks are used only for invariants
 that are properties of the source (token definitions, no hard-coded colours).
+
+Kiểm tra giao diện chạy thật bằng AppTest (kể cả toàn bộ `dss/main.py` cho điều hướng theo vai trò);
+chỉ giữ dạng đọc mã nguồn cho các luật lint tĩnh quét nhiều tệp (mã màu, class CSS, lỗi thô).
 """
 
 from __future__ import annotations
@@ -70,6 +73,7 @@ def test_dark_mode_redefines_every_colour_token():
     assert not missing, f"Chế độ tối chưa định nghĩa lại: {missing}"
 
 
+# Giữ dạng đọc mã nguồn: lint tĩnh trên cả tệp ui_kit.py (mọi nhánh, kể cả nhánh không render trong test).
 def test_component_library_has_no_hard_coded_colours():
     """ui_kit là nguồn component dùng chung — màu phải đến từ token CSS để
     cùng 1 component đúng ở cả sáng lẫn tối."""
@@ -78,6 +82,7 @@ def test_component_library_has_no_hard_coded_colours():
     assert not hexes, f"ui_kit.py còn mã màu hex: {sorted(set(hexes))}"
 
 
+# Giữ dạng đọc mã nguồn: lint tĩnh style inline trên toàn tệp của các trang đã thiết kế lại.
 @pytest.mark.parametrize(
     "rel",
     [
@@ -96,6 +101,7 @@ def test_redesigned_pages_have_no_hex_in_inline_styles(rel):
     assert not offenders, f"{rel}: style inline còn mã màu hex: {offenders}"
 
 
+# Giữ dạng đọc mã nguồn: lint tĩnh quét toàn bộ dss/**/*.py, đối chiếu với main.css.
 def test_every_python_css_class_is_defined_in_main_css():
     css = MAIN_CSS.read_text(encoding="utf-8")
     defined = set(re.findall(r"\.([a-zA-Z][\w-]+)", css))
@@ -109,31 +115,29 @@ def test_every_python_css_class_is_defined_in_main_css():
 
 
 # ---------------------------------------------------------------- navigation / roles
-def _sidebar_nav_groups():
-    """Đọc SIDEBAR_NAV_GROUPS từ main.py (không chạy toàn bộ app)."""
-    from dss.core import roles
-
-    tree = ast.parse((APP / "dss" / "main.py").read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SIDEBAR_NAV_GROUPS" for t in node.targets):
-            return eval(
-                compile(ast.Expression(node.value), "main.py", "eval"),
-                # Mọi hằng *_TAB_LABEL của roles.py (không liệt kê tay, để thêm trang mới
-                # như 3 trang giảng viên không phải sửa test này).
-                {name: getattr(roles, name) for name in dir(roles) if name.endswith("_TAB_LABEL")},
-            )
-    raise AssertionError("Không tìm thấy SIDEBAR_NAV_GROUPS trong main.py")
-
-
-def test_sidebar_groups_only_reference_tabs_the_role_may_open():
+@pytest.mark.parametrize(
+    ("role", "username", "student_id"),
+    [("Sinh viên", "sv1", "SV1"), ("Giảng viên / CVHT", "giangvien", None), ("Admin", "admin", None)],
+)
+def test_sidebar_groups_only_reference_tabs_the_role_may_open(monkeypatch, tmp_path, role, username, student_id):
+    """Chạy toàn bộ main.py với từng vai trò: menu bên trái có ĐÚNG các trang vai trò đó được mở (không lộ
+    trang khác) và mọi trang đều nằm trong một nhóm điều hướng có tên (không rơi vào nhóm "KHÁC")."""
     from dss.core.roles import ALL_TABS, filter_tabs_for_role
+    from tests.fixtures.tab_apps_c import block_by_key, run_main
 
-    for role, groups in _sidebar_nav_groups().items():
-        allowed = set(filter_tabs_for_role(ALL_TABS, role))
-        listed = [tab for _title, items in groups for tab in items]
-        leaked = [t for t in listed if t not in allowed]
-        assert not leaked, f"Nhóm điều hướng của {role} liệt kê tab không được phép: {leaked}"
-        assert set(listed) == allowed, f"{role}: tab được phép nhưng không có trong nhóm nào: {allowed - set(listed)}"
+    app = run_main(monkeypatch, tmp_path, role=role, username=username, student_id=student_id)
+    rail = block_by_key(app.sidebar, "dss_main_nav_rail")
+    assert rail is not None, "Thiếu khối điều hướng ở sidebar"
+    listed = [b.key.removeprefix("nav_btn_") for b in rail.button]
+    allowed = filter_tabs_for_role(ALL_TABS, role)
+    leaked = [t for t in listed if t not in allowed]
+    assert not leaked, f"Nhóm điều hướng của {role} liệt kê tab không được phép: {leaked}"
+    assert sorted(listed) == sorted(allowed), (
+        f"{role}: tab được phép nhưng không có trên menu: {set(allowed) - set(listed)}"
+    )
+    group_titles = [str(m.value) for m in rail.markdown if "dss-sidebar-group-title" in str(m.value)]
+    assert group_titles, "Menu phải chia nhóm theo mục tiêu"
+    assert not any(">KHÁC<" in t for t in group_titles), f"{role}: có tab chưa được xếp vào nhóm nào"
 
 
 def test_new_admin_pages_are_admin_only():
@@ -263,13 +267,37 @@ def test_report_error_does_not_render_exception_text():
     assert "SECRET" not in rendered and "path.sql" not in rendered
 
 
-def test_no_raw_exception_interpolation_left_in_user_facing_errors():
+_UI_MESSAGE_CALLS = {"error", "warning", "info", "success", "toast"}
+
+
+def _raw_exception_messages(path: Path) -> list[str]:
+    """Lời gọi st.error/warning/... TRONG một khối `except ... as <tên>` mà f-string có nội suy <tên>."""
     offenders = []
-    pattern = re.compile(r"st\.(?:error|warning)\(f\"[^\"\n]*\{(?:str\()?(?:e|ex|err|exc)\)?\}")
-    for f in (APP / "dss" / "tabs").glob("*.py"):
-        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-            if pattern.search(line):
-                offenders.append(f"{f.name}:{n}")
+    for handler in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not isinstance(handler, ast.ExceptHandler) or not handler.name:
+            continue
+        for call in ast.walk(handler):
+            if not (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and call.func.attr in _UI_MESSAGE_CALLS
+                and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "st"
+            ):
+                continue
+            for arg in [*call.args, *(kw.value for kw in call.keywords)]:
+                for part in ast.walk(arg):
+                    if isinstance(part, ast.FormattedValue) and any(
+                        isinstance(n, ast.Name) and n.id == handler.name for n in ast.walk(part.value)
+                    ):
+                        offenders.append(f"{path.name}:{call.lineno}")
+    return offenders
+
+
+# Giữ dạng đọc mã nguồn: lint tĩnh quét mọi tab (mọi nhánh except, kể cả nhánh test không chạm tới);
+# dùng ast thay cho regex theo dòng để bắt cả f-string nhiều dòng và mọi tên biến ngoại lệ.
+def test_no_raw_exception_interpolation_left_in_user_facing_errors():
+    offenders = [o for f in sorted((APP / "dss" / "tabs").glob("*.py")) for o in _raw_exception_messages(f)]
     assert not offenders, f"Còn hiển thị nội dung exception thô: {offenders}"
 
 
@@ -374,21 +402,42 @@ def test_admin_users_page_lists_accounts_and_crud_is_wired(dev_env):
 
 
 # ---------------------------------------------------------------- student home
-def test_student_home_quick_ask_no_longer_reads_undefined_role_variable():
+def test_student_home_quick_ask_no_longer_reads_undefined_role_variable(monkeypatch):
     """Trước C1.3, nhánh hỏi nhanh gọi `role=role or ...` với `role` KHÔNG tồn
-    tại trong hàm -> NameError -> luôn hiện lỗi. Không được còn biến tự do nào
-    tên `role` trong hàm này."""
-    import inspect
-    import textwrap
+    tại trong hàm -> NameError -> luôn hiện lỗi "Chưa nhận được câu trả lời".
+    Dựng Trang chủ Sinh viên thật, gửi 1 câu hỏi nhanh qua cổng AI giả: câu trả
+    lời phải hiện ra, lời gọi mang vai trò Sinh viên và bút danh (không phải mã
+    sinh viên thật)."""
+    from dss.services import llm_gateway, llm_service
+    from tests.fixtures.tab_apps_c import FakeLLM, find_button, page_text, render_student_home
 
-    from dss.tabs import home
+    calls = []
 
-    tree = ast.parse(textwrap.dedent(inspect.getsource(home._render_student_home_dashboard)))
-    fn = tree.body[0]
-    params = {a.arg for a in fn.args.args}
-    assigned = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
-    loads = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
-    assert "role" not in loads - params - assigned
+    class _Gateway:
+        def __init__(self, llm):
+            pass
+
+        def stream_generate(self, **kwargs):
+            calls.append(kwargs)
+            return iter(["Bạn nên ôn lại chương 3 tuần này."])
+
+    monkeypatch.setattr(
+        llm_service,
+        "resolve_auto_provider",
+        lambda llm: {"provider_key": "gemini", "model_name": "gemini-test", "api_key": "test-only"},
+    )
+    monkeypatch.setattr(llm_gateway, "LLMGateway", _Gateway)
+    at = render_student_home(monkeypatch, llm_integration=FakeLLM())
+    assert not at.exception
+    at.text_input(key="student_dash_quick_ask").input("Tôi nên ưu tiên môn nào?")
+    find_button(at, key="student_dash_quick_ask_btn").click().run()
+    assert not at.exception
+    text = page_text(at)
+    assert "Chưa nhận được câu trả lời" not in text
+    assert "Bạn nên ôn lại chương 3 tuần này." in text
+    assert len(calls) == 1
+    assert calls[0]["role"] == "Sinh viên" and calls[0]["request_type"] == "home_quick_chat"
+    assert calls[0]["user_id"] != "SV001" and "SV001" not in calls[0]["prompt"]
 
 
 def test_student_next_actions_come_from_student_data_only():

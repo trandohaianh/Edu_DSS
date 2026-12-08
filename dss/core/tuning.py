@@ -27,6 +27,7 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.model_selection import GridSearchCV
 
+from dss.core.compute_limits import get_n_jobs
 from dss.core.logging_config import get_logger
 
 _logger = get_logger(__name__)
@@ -108,7 +109,7 @@ def tuned_fit(name, pipeline, param_grid, X, y, cv, scoring, sign=1.0):
     # cho mô hình hỗ trợ n_jobs (Random Forest mặc định chỉ dùng 1 nhân). Trong
     # các worker của GridSearchCV, joblib tự giới hạn song song lồng nhau.
     if "model__n_jobs" in pipeline.get_params():
-        pipeline.set_params(model__n_jobs=-1)
+        pipeline.set_params(model__n_jobs=get_n_jobs())
     hit = _BEST_PARAMS_CACHE.get(key)
     if hit is not None:
         _BEST_PARAMS_CACHE.move_to_end(key)
@@ -117,7 +118,7 @@ def tuned_fit(name, pipeline, param_grid, X, y, cv, scoring, sign=1.0):
         _logger.info("%s: dùng lại tham số tốt nhất đã dò (bỏ qua GridSearchCV): %s", name, hit["best_params"])
         return pipeline, hit["cv_mean"], hit["cv_std"], dict(hit["best_params"])
 
-    gs = GridSearchCV(pipeline, param_grid, cv=cv, scoring=scoring, n_jobs=-1, verbose=0, refit=True)
+    gs = GridSearchCV(pipeline, param_grid, cv=cv, scoring=scoring, n_jobs=get_n_jobs(), verbose=0, refit=True)
     gs.fit(X, y)
     cv_mean = float(sign * gs.cv_results_["mean_test_score"][gs.best_index_])
     cv_std = float(gs.cv_results_["std_test_score"][gs.best_index_])

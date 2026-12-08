@@ -57,7 +57,7 @@ def university_onboarding_tab():
         st.caption("Chưa có trường đại học nào.")
 
     st.markdown("---")
-    st.subheader("Thêm trường đại học mới")
+    st.subheader("Trường đại học mới")
 
     step = st.session_state.get("_onboarding_step", "provision")
     org_id = st.session_state.get("_onboarding_org_id")
@@ -164,7 +164,7 @@ def university_onboarding_tab():
                     st.warning(f"• {reason}")
 
     st.markdown("---")
-    st.subheader("Vô hiệu hoá / Kích hoạt lại")
+    st.subheader("Trạng thái hoạt động")
     disable_org_id = st.number_input("ID tổ chức", min_value=1, step=1, key="ob_disable_org_id")
     col_d1, col_d2 = st.columns(2)
     if col_d1.button("Vô hiệu hoá (giữ nguyên dữ liệu)", key="ob_disable_btn"):

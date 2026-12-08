@@ -38,10 +38,10 @@ def _open_ai_config_tab(page):
 
 
 def _enable_dark_mode(page):
-    """C1.3: chế độ giao diện chọn bằng nhóm nút Sáng / Tối / Hệ thống ở chân
-    sidebar (st.segmented_control) — bấm nút "Tối" như người dùng thật."""
-    footer = page.locator(".st-key-dss_sidebar_footer")
-    footer.get_by_role("button", name="Tối", exact=True).first.click(timeout=15000)
+    """Chế độ giao diện chọn bằng công tắc trượt Sáng/Tối ở thanh trên cùng (góc trên phải) —
+    bấm vào công tắc như người dùng thật (trình duyệt test ở giao diện sáng -> chuyển sang Tối)."""
+    switch = page.locator(".st-key-dss_topbar label[data-baseweb='checkbox']:visible").first
+    switch.click(timeout=15000)
     page.wait_for_timeout(2000)
     page.locator(".dss-marker.dss-theme-dark").wait_for(state="attached", timeout=15000)
 

@@ -364,7 +364,7 @@ def _cost_and_operations_section() -> None:
 
     month = datetime.now(UTC).strftime("%Y-%m")
     with st.container(border=True):
-        ui_kit.card_title("Tổng chi phí tháng này (AI + hạ tầng)")
+        ui_kit.card_title("Chi phí tháng này")
         try:
             snapshot = pipeline.compute_kpis()
         except Exception:

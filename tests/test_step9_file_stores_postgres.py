@@ -58,7 +58,9 @@ def test_subscription_on_postgres_gets_an_expiry_and_expires(org_id, monkeypatch
 
     _enable(monkeypatch, "SUBSCRIPTION")
     sub = subscription_service.get_organization_subscription()
-    assert date.fromisoformat(sub["expires_at"]) > date.today() + timedelta(days=360)  # trước: None, không bao giờ hết hạn
+    assert date.fromisoformat(sub["expires_at"]) > date.today() + timedelta(
+        days=360
+    )  # trước: None, không bao giờ hết hạn
     assert sub["max_ai_requests_month"] is None  # mặc định không thêm hạn mức lượt gọi (trần chi phí vẫn áp dụng)
     assert subscription_service.check_entitlement() == (True, None)
 
@@ -126,13 +128,16 @@ def test_lecturer_consultation_report_works_on_postgres(org_id, monkeypatch, tmp
     _enable(monkeypatch, "CONSULTATIONS", "ACTIVITY")
     wh = _warehouse(tmp_path)
     wh.save_ai_consultation({"student_id": "SV9003", "provider": "groq", "generated_plan": "A"})
-    monkeypatch.setattr("dss.core.warehouse._current_actor", lambda: {"username": "gv.khac", "role": "Giảng viên / CVHT"})
+    monkeypatch.setattr(
+        "dss.core.warehouse._current_actor", lambda: {"username": "gv.khac", "role": "Giảng viên / CVHT"}
+    )
     wh.save_ai_consultation({"student_id": "SV9003", "provider": "groq", "generated_plan": "B"})
     rows = wh.get_history("advisor", limit=100)
     assert {r["performed_by"] for r in rows} == {"gv.tuvan", "gv.khac"}
     # Trang "Lịch sử tư vấn" (AC-GV-10): lọc "chỉ phiên do tôi tư vấn", theo mã SV và theo ngày, rồi xuất bảng.
-    mine = lecturer_reports.filter_consultations(rows, student_id="sv9003", performed_by="gv.tuvan",
-                                                 date_from=date.today(), date_to=date.today())
+    mine = lecturer_reports.filter_consultations(
+        rows, student_id="sv9003", performed_by="gv.tuvan", date_from=date.today(), date_to=date.today()
+    )
     assert [r["generated_plan"] for r in mine] == ["A"]
     frame = lecturer_reports.consultations_frame(rows)
     assert set(frame["Người tư vấn"]) == {"gv.tuvan", "gv.khac"}
@@ -151,13 +156,21 @@ def test_student_erasure_reaches_predictions_consultations_and_activity(org_id, 
         session.flush()
         session.add(
             models.User(
-                organization_id=org_id, username="sv9010", password_hash="x", password_salt="y",
-                role_id=role.id, student_id="SV9010", is_active=True, auto_provisioned=False,
+                organization_id=org_id,
+                username="sv9010",
+                password_hash="x",
+                password_salt="y",
+                role_id=role.id,
+                student_id="SV9010",
+                is_active=True,
+                auto_provisioned=False,
             )
         )
     monkeypatch.setattr("dss.core.warehouse._current_actor", lambda: {"username": "sv9010", "role": "Sinh viên"})
     wh = _warehouse(tmp_path)
-    wh.save_prediction({"training_id": f"train_e_{uuid.uuid4().hex[:8]}", "value": 3.0, "inputs": {"student_id": "SV9010"}})
+    wh.save_prediction(
+        {"training_id": f"train_e_{uuid.uuid4().hex[:8]}", "value": 3.0, "inputs": {"student_id": "SV9010"}}
+    )
     wh.save_ai_consultation({"student_id": "SV9010", "provider": "openai", "generated_plan": "riêng tư"})
     wh.log_activity("Tư vấn", "SV9010 hỏi về học bổng")
 
@@ -182,20 +195,41 @@ def test_token_ledger_on_postgres_keeps_all_fields_and_budget_reads_only_this_mo
 
     _enable(monkeypatch, "AI_TOKEN_USAGE")
     pseudo = generate_pseudonym("SV9020")
-    token_tracker.record_usage(pseudo, "Sinh viên", "advisor_plan", "openai", "gpt-4o-mini", 1000, 500,
-                               cache_hit=False, usage_source="provider", thinking_tokens=120)
+    token_tracker.record_usage(
+        pseudo,
+        "Sinh viên",
+        "advisor_plan",
+        "openai",
+        "gpt-4o-mini",
+        1000,
+        500,
+        cache_hit=False,
+        usage_source="provider",
+        thinking_tokens=120,
+    )
     token_tracker.record_usage(pseudo, "Sinh viên", "advisor_plan", "openai", "gpt-4o-mini", 10, 5, cache_hit=True)
     with tenant_session_scope(org_id) as session:  # một bản ghi tháng trước: không được tính vào trần tháng này
-        session.add(AiTokenUsage(
-            organization_id=org_id, usage_id=f"old_{uuid.uuid4().hex[:8]}",
-            timestamp=datetime.now(UTC).replace(day=1) - timedelta(days=3), user_id=pseudo, role="Sinh viên",
-            request_type="advisor_plan", provider="openai", model="gpt-4o-mini", input_tokens=1, output_tokens=1,
-            total_tokens=2, estimated_cost=99.0,
-        ))
+        session.add(
+            AiTokenUsage(
+                organization_id=org_id,
+                usage_id=f"old_{uuid.uuid4().hex[:8]}",
+                timestamp=datetime.now(UTC).replace(day=1) - timedelta(days=3),
+                user_id=pseudo,
+                role="Sinh viên",
+                request_type="advisor_plan",
+                provider="openai",
+                model="gpt-4o-mini",
+                input_tokens=1,
+                output_tokens=1,
+                total_tokens=2,
+                estimated_cost=99.0,
+            )
+        )
 
     rows = token_tracker._load_all_records()
     assert {(r["cache_hit"], r["usage_source"], r["thinking_tokens"]) for r in rows} >= {
-        (False, "provider", 120), (True, "estimated", 0)
+        (False, "provider", 120),
+        (True, "estimated", 0),
     }
     status = token_tracker.get_system_budget_status()
     assert status["monthly_cost"] < 1.0  # bản ghi 99 USD của tháng trước không bị tính
@@ -213,19 +247,58 @@ def test_migrate_file_stores_is_dry_run_by_default_and_idempotent(org_id, monkey
     root = tmp_path / "root"
     # dữ liệu cũ ở chế độ lưu tệp
     wh = DataWarehouse()
-    wh.save_prediction({"training_id": f"train_old_{uuid.uuid4().hex[:8]}", "value": 1.5, "inputs": {"student_id": "SV9030"},
-                        "metadata": {"model_name": "RF"}})
-    wh.save_ai_consultation({"student_id": "SV9030", "provider": "groq", "generated_plan": "cũ",
-                             "performed_by": "gv.cu", "performed_by_role": "Giảng viên / CVHT"})
-    (root / "ai_token_usage.json").write_text(json.dumps([{
-        "usage_id": f"use_old_{uuid.uuid4().hex[:8]}", "timestamp": datetime.now(UTC).isoformat(), "user_id": "p_x", "role": "Sinh viên",
-        "request_type": "advisor_plan", "provider": "openai", "model": "m", "input_tokens": 1, "output_tokens": 1,
-        "total_tokens": 2, "estimated_cost": 0.0, "cache_hit": True, "usage_source": "estimated", "thinking_tokens": 0,
-    }]), encoding="utf-8")
+    wh.save_prediction(
+        {
+            "training_id": f"train_old_{uuid.uuid4().hex[:8]}",
+            "value": 1.5,
+            "inputs": {"student_id": "SV9030"},
+            "metadata": {"model_name": "RF"},
+        }
+    )
+    wh.save_ai_consultation(
+        {
+            "student_id": "SV9030",
+            "provider": "groq",
+            "generated_plan": "cũ",
+            "performed_by": "gv.cu",
+            "performed_by_role": "Giảng viên / CVHT",
+        }
+    )
+    (root / "ai_token_usage.json").write_text(
+        json.dumps(
+            [
+                {
+                    "usage_id": f"use_old_{uuid.uuid4().hex[:8]}",
+                    "timestamp": datetime.now(UTC).isoformat(),
+                    "user_id": "p_x",
+                    "role": "Sinh viên",
+                    "request_type": "advisor_plan",
+                    "provider": "openai",
+                    "model": "m",
+                    "input_tokens": 1,
+                    "output_tokens": 1,
+                    "total_tokens": 2,
+                    "estimated_cost": 0.0,
+                    "cache_hit": True,
+                    "usage_source": "estimated",
+                    "thinking_tokens": 0,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
     expires = (datetime.now(UTC) + timedelta(days=200)).isoformat()
     (root / "subscription.json").write_text(
-        json.dumps({"plan": "PRO", "status": "ACTIVE", "max_students": 1200, "expires_at": expires,
-                    "features_enabled": ["LMS_SYNC"]}), encoding="utf-8"
+        json.dumps(
+            {
+                "plan": "PRO",
+                "status": "ACTIVE",
+                "max_students": 1200,
+                "expires_at": expires,
+                "features_enabled": ["LMS_SYNC"],
+            }
+        ),
+        encoding="utf-8",
     )
     (root / "ai_default_provider.json").write_text(
         json.dumps({"provider_key": "gemini", "model_name": "gemini-flash"}), encoding="utf-8"

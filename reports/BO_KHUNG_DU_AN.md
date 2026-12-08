@@ -102,12 +102,13 @@ không `strict` (23).
 
 ## 7. Không viết toàn bộ phần mềm trong một tệp lớn
 
-Đã tách hai tệp lớn nhất mà có test bao phủ, giữ nguyên đường import qua re-export:
+Đã tách các tệp lớn có test bao phủ, giữ nguyên đường import qua re-export:
 
 | Tệp | Trước | Sau |
 |---|---|---|
 | `dss/core/trainers.py` (`ae0a305`) | 2.020 dòng | 43 dòng re-export + `dss/core/training/`: `common.py` 108, `classification.py` 858, `regression.py` 916, `preprocessing.py` 204 |
 | `dss/services/model_service.py` (`0553596`) | 1.271 dòng | 851 dòng + `model_explainability.py` 239 (SHAP) + `model_metrics.py` 226 (chỉ số, chọn mô hình) |
+| `dss/core/models.py` (06/12/2026) | 1.733 dòng | 639 dòng (gọi nhà cung cấp AI, Ollama, khoá API) + `ai_catalog.py` 68, `ai_provider_errors.py` 94, `ai_knowledge_base.py` 305, `ai_retrieval.py` 436 (embedding, RAG), `ai_advice.py` 268 (prompt tư vấn); `MultiAIProvider` ghép 3 mixin |
 
 Thân lớp/hàm giữ nguyên từng dòng; logger giữ tên `dss.core.trainers`; mô hình joblib cũ vẫn nạp
 được. Commit trước khi tách: `a5aac58` (mốc ổn định); sau khi tách: test liên quan đạt.
@@ -116,8 +117,7 @@ Thân lớp/hàm giữ nguyên từng dòng; logger giữ tên `dss.core.trainer
 
 | Tệp | Dòng | Vì sao chưa tách |
 |---|---|---|
-| `dss/tabs/ai_advisor.py` | 1.936 | Nhiều test dùng `inspect.getsource(ai_advisor)` trên cả module; tách sẽ làm test hỏng giả |
-| `dss/core/models.py` | 1.851 | Test `patch.object(models_mod, "GEMINI_AVAILABLE"/"genai")`; tab dùng `import *` từ module này |
+| `dss/tabs/ai_advisor.py` | 1.936 | Test nay chạy tab thật (`tests/fixtures/ai_advisor_app.py`); riêng hàm `ai_advisor_tab` dài ~1.360 dòng, cần tách theo khối |
 | `dss/tabs/eda.py` | 1.634 | Tab UI, ít test đơn vị |
 | `dss/tabs/ml_hub.py`, `advisory.py`, `clustering.py` | 1.150 / 1.143 / 1.119 | Tab UI dùng `import *` |
 | `dss/core/warehouse.py`, `feature_utils.py` | 1.077 / 1.075 | |
@@ -126,8 +126,8 @@ Thân lớp/hàm giữ nguyên từng dòng; logger giữ tên `dss.core.trainer
 | `dss/core/training/regression.py`, `classification.py` | 916 / 858 | Có thể tách tiếp `train_and_evaluate` thành các bước |
 | `dss/main.py`, `learning_explainer_tab.py`, `llm_gateway.py`, `dashboard.py`, `model_service.py`, `ml_provenance.py` | 810–908 | |
 
-Đề xuất: trước khi tách các tab, thay `import *` bằng import tường minh và đổi các test
-`getsource(module)` sang `getsource(hàm)`.
+Đề xuất: trước khi tách các tab, thay `import *` bằng import tường minh. Các test đọc mã nguồn đã
+đổi sang test chạy tab thật (06/12/2026); 11 test quét mã còn lại là lint tĩnh có ghi lý do.
 
 ## 8. Sửa những lỗi có thể sửa
 
