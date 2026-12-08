@@ -21,7 +21,9 @@ config = context.config
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Không tắt logger đã có (08/12/2026): mặc định fileConfig tắt mọi logger dss.* khi Alembic chạy
+    # trong cùng tiến trình (ops.migration_check roundtrip, test PostgreSQL), làm mất cảnh báo của app.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Real connection string, resolved from environment variables only (same
 # resolver the running application uses) — never read from alembic.ini,
