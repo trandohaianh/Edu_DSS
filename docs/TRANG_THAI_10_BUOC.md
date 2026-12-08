@@ -42,7 +42,7 @@ chỉ ghi điều đã chạy hoặc đã mở xem.
 | AC-BM-09 đăng nhập Google không tự cấp quyền | 7 | `tests/test_fullstack_google_signin.py` 13 test đạt |
 | AC-BM-11 chứng chỉ Let's Encrypt thật | 9 | Cần tên miền thật |
 | AC-BM-12 khôi phục vào CSDL trống trên schema hiện tại | 9 | 08/12/2026: `tests/test_backup_recovery_integration.py` đạt trên PostgreSQL 16 (sao lưu CSDL nguồn đã migrate tới `b3d71e5a9c20`, khôi phục vào CSDL trống, kiểm pgvector, RLS, đọc bằng role ứng dụng). Ở chế độ tệp `restore_drill = VERIFIED` |
-| AC-ML-08 RAG embedding tiếng Việt có số đo và ngưỡng | 8 | Có số đo đầu tiên: `all-MiniLM-L6-v2` recall@5 0,913, MRR 0,862 (BM25: 0,957 / 0,957). Chưa có ngưỡng; mô hình đa ngôn ngữ chưa nạp được (máy ngoại tuyến) |
+| AC-ML-08 RAG embedding tiếng Việt có số đo và ngưỡng | 8 | Có số đo đầu tiên: `all-MiniLM-L6-v2` recall@5 0,913, MRR 0,862 (TF-IDF: 0,957 / 0,957). Chưa có ngưỡng; mô hình đa ngôn ngữ chưa nạp được (máy ngoại tuyến) |
 | AC-ML-11 tập an toàn do bên thứ ba viết | 8 | Chưa có |
 | AC-ML-12 kiểm định trên sinh viên thật | 10 | Chưa có |
 | AC-ML-14 nhãn "do AI tạo" + dữ liệu gửi đi đã bút danh hoá | 7 | Một phần: nhãn ở `dss/tabs/home.py:558`; các test khử PII đạt. Đã sửa 08/12/2026: mã SV dạng ngắn bị che; test đầu-cuối bắt prompt gửi tới cổng gọi AI giả (chat Tư vấn AI, Giải thích bài học) và kiểm không còn mã SV |
