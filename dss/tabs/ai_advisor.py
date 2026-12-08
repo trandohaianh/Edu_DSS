@@ -1237,9 +1237,16 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
                     # PAYLOAD_AUDIT.md). Dùng sanitize_conversation_turn_for_
                     # provider() (mạnh hơn sanitize_pii_from_text() — thêm cả
                     # MSSV + tên tự giới thiệu) cho MỖI lượt trước khi ghép.
+                    # Mã SV có trong dữ liệu đang nạp: che cả mã không theo dạng "SV + số" (08/12/2026, Q2).
+                    # Chỉ lấy từ cột mã (không lấy cột tên: che theo tên một chữ dễ che nhầm từ thường).
+                    _known_ids = (
+                        df[student_id_col].dropna().astype(str).unique().tolist()
+                        if student_id_col in ("student_id", "id", "Student ID", "ID")
+                        else []
+                    )
                     _history_snippet = "\n".join(
                         f"{'Người dùng' if m['role'] == 'user' else 'Trợ lý'}: "
-                        f"{privacy_service.sanitize_conversation_turn_for_provider(m['content'])}"
+                        f"{privacy_service.sanitize_conversation_turn_for_provider(m['content'], _known_ids)}"
                         for m in _chat_history[-6:-1]
                     )
                     # Khử PII trước khi đưa vào ngữ cảnh gửi LLM (dss/services/privacy_service.py)
@@ -1272,7 +1279,8 @@ def ai_advisor_tab(df, llm_integration, role=None, current_student_id=None, wh=N
                         retrieved_chunks=_chat_docs,
                         # Câu hỏi đang gõ cũng là văn bản tự do: khử email/SĐT/MSSV/tên như lịch sử ở trên
                         # trước khi gửi nhà cung cấp AI (06/12/2026). Lịch sử trên màn hình giữ nguyên câu đã gõ.
-                        user_query=privacy_service.sanitize_conversation_turn_for_provider(_question),
+                        user_query=privacy_service.sanitize_conversation_turn_for_provider(_question, _known_ids),
+                        known_student_ids=_known_ids,
                     )
 
                     _chat_kwargs = {"model_name": _chat_auto["model_name"]}

@@ -11,11 +11,26 @@ Tuân thủ nguyên tắc LMS-scale:
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 _EMAIL_REGEX = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
 _PHONE_REGEX = re.compile(r"(\+84|0)(3|5|7|8|9)[0-9]{8}\b")
-_STUDENT_ID_REGEX = re.compile(r"\b(SV|sv|MSSV|mssv)?[0-9]{5,10}\b")
+# Mã SV có tiền tố (08/12/2026, Q2): dữ liệu mô phỏng sinh `SV{i:03d}` (dss/core/data_helpers.py: SV001…), tệp
+# mẫu `dữ liệu/*.csv` dùng `SV0001`, tài khoản demo `sv001`. Trước đây chỉ bắt 5–10 chữ số liền nên "SV001" đi
+# nguyên văn tới nhà cung cấp AI. Bắt "SV"/"MSSV" + 3–10 chữ số (cho phép "-"/"_" ở giữa: SV-012, SV_120);
+# "SV 001" chỉ khi phần số bắt đầu bằng 0 (mã đệm số) để không che "SV 2024"; "MSSV: 4821". Không bắt mã học
+# phần/lớp (INT3405, D21CQCN01), "120 SV", "(SV: 6.20, …)", điểm số, năm học.
+_PREFIXED_STUDENT_ID_REGEX = re.compile(
+    r"\bMSSV[\s:#_-]*\d{3,10}\b|\bSV(?:[-_]?\d{3,10}|\s0\d{2,9})\b",
+    re.IGNORECASE,
+)
+_BARE_DIGITS_STUDENT_ID_REGEX = re.compile(r"\b[0-9]{5,10}\b")
+# Tên cũ giữ cho nơi đã dùng: che cả hai dạng.
+_STUDENT_ID_REGEX = re.compile(
+    _PREFIXED_STUDENT_ID_REGEX.pattern + "|" + _BARE_DIGITS_STUDENT_ID_REGEX.pattern, re.IGNORECASE
+)
+_ID_TOKEN_REGEX = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+STUDENT_ID_MASK = "[MSSV_ẨN_DANH]"
 # FINAL REMAINING-GAPS CLOSURE (Section 7): _STUDENT_ID_REGEX đã tồn tại
 # nhưng CHƯA BAO GIỜ được dùng trong sanitize_pii_from_text() — lỗ hổng
 # thật, không phải chỉ lý thuyết (tự phát hiện khi audit conversation
@@ -39,18 +54,58 @@ def generate_pseudonym(student_id: str, salt: Optional[str] = None, organization
     return pseudonymize(student_id, organization_id=organization_id)
 
 
-def sanitize_conversation_turn_for_provider(text: str) -> str:
+def _known_id_set(known_student_ids: Optional[Iterable[Any]]) -> frozenset:
+    """Mã SV trong dữ liệu đang nạp, để che cả mã không theo dạng chuẩn (vd. B21DCCN123).
+
+    Bỏ mã quá ngắn (< 3 ký tự) và mã toàn số ít hơn 5 chữ số: che theo chúng sẽ che nhầm điểm, năm, sĩ số."""
+    ids = set()
+    for raw in known_student_ids if known_student_ids is not None else ():
+        if raw is None:
+            continue
+        sid = str(raw).strip()
+        if len(sid) < 3 or (sid.isdigit() and len(sid) < 5) or not _ID_TOKEN_REGEX.fullmatch(sid):
+            continue
+        ids.add(sid.casefold())
+    return frozenset(ids)
+
+
+def mask_student_ids(
+    text: str, known_student_ids: Optional[Iterable[Any]] = None, include_bare_digits: bool = True
+) -> str:
+    """Che mã số sinh viên trước khi gửi nhà cung cấp AI (08/12/2026, Q2: chủ dự án quyết che mã dạng ngắn).
+
+    - Dạng chuẩn "SV/MSSV + chữ số" (`_PREFIXED_STUDENT_ID_REGEX`).
+    - Mã có trong dữ liệu đang nạp (`known_student_ids`, nếu nơi gọi có), không phân biệt hoa thường.
+    - Dãy 5–10 chữ số trần (`include_bare_digits`, mặc định bật như trước). Tài liệu RAG tắt mục này để giữ
+      số hiệu văn bản quy chế ("Quyết định 123456/QĐ-…").
+    """
+    if not text:
+        return ""
+    cleaned = _PREFIXED_STUDENT_ID_REGEX.sub(STUDENT_ID_MASK, str(text))
+    if include_bare_digits:
+        cleaned = _BARE_DIGITS_STUDENT_ID_REGEX.sub(STUDENT_ID_MASK, cleaned)
+    known = _known_id_set(known_student_ids)
+    if known:
+        cleaned = _ID_TOKEN_REGEX.sub(
+            lambda m: STUDENT_ID_MASK if m.group(0).casefold() in known else m.group(0), cleaned
+        )
+    return cleaned
+
+
+def sanitize_conversation_turn_for_provider(text: str, known_student_ids: Optional[Iterable[Any]] = None) -> str:
     """FINAL REMAINING-GAPS CLOSURE (Section 7): khử PII MẠNH HƠN dành riêng
     cho lịch sử hội thoại tự do (nơi sinh viên có thể TỰ tiết lộ PII bất kỳ
     lúc nào, không như các trường có cấu trúc khác) — gồm email/SĐT (dùng
     lại `sanitize_pii_from_text`) CỘNG THÊM mã số sinh viên và tên tự giới
     thiệu. KHÔNG thay `sanitize_pii_from_text()` gốc (giữ nguyên hành vi cho
     các nơi gọi khác, vd. danh sách điểm yếu — tránh regression không cần
-    thiết) — hàm này CHỈ áp dụng cho lịch sử hội thoại gửi tới provider."""
+    thiết) — hàm này CHỈ áp dụng cho lịch sử hội thoại gửi tới provider.
+
+    `known_student_ids` (08/12/2026): mã SV trong dữ liệu đang nạp, che thêm mã không theo dạng chuẩn."""
     if not text:
         return ""
     cleaned = sanitize_pii_from_text(text)
-    cleaned = _STUDENT_ID_REGEX.sub("[MSSV_ẨN_DANH]", cleaned)
+    cleaned = mask_student_ids(cleaned, known_student_ids)
     cleaned = _SELF_DISCLOSED_NAME_REGEX.sub("[TÊN_ẨN_DANH]", cleaned)
     return cleaned
 

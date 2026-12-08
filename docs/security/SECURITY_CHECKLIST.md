@@ -60,3 +60,12 @@ Tài liệu liên quan: [../requirements/PRD.md](../requirements/PRD.md) ·
 | CSP cho phép `'unsafe-inline' 'unsafe-eval'` (Streamlit cần) | Thấp | Giữ; XSS đã chặn bằng thoát ký tự | — |
 | Webhook LMS trong RAM không có cửa sổ thời gian chống phát lại; chưa nối vào entrypoint nào | Thấp | Xử lý khi làm tích hợp LMS (đã để sau) | — |
 | "So sánh AI" (giảng viên/Admin) chưa qua bộ lọc lời khuyên có hại | Thấp | Bọc `guard_stream` khi cần | — |
+
+## 5. Đã sửa ngày 08/12/2026
+
+| Rủi ro | Mức | Sửa | Test |
+|---|---|---|---|
+| Mã SV dạng ngắn (`SV001` do dữ liệu mô phỏng sinh, `SV0001` ở tệp mẫu, tài khoản `sv001`) đi nguyên văn tới nhà cung cấp AI: bộ khử PII chỉ che dãy 5–10 chữ số; tài liệu RAG đưa vào prompt không qua bộ che mã số nào | Trung bình | `privacy_service.mask_student_ids` (dùng trong `sanitize_conversation_turn_for_provider`): che "SV/MSSV + chữ số" và mã có trong dữ liệu đang nạp (trang Tư vấn AI truyền cột mã SV). `prompt_security.build_secure_rag_prompt` che mã SV ở bối cảnh, tài liệu RAG và câu hỏi; không che số trần trong tài liệu để giữ số hiệu văn bản. Mã học phần (`INT3405`), mã lớp, năm học, điểm số không bị che | `tests/test_privacy_short_student_id.py` (gồm hai test đầu-cuối bắt prompt gửi tới cổng gọi AI giả) |
+
+Giới hạn: mã SV không theo dạng "SV/MSSV + số" chỉ được che khi nơi gọi có danh sách mã đang nạp (hiện: chat Tư vấn
+AI). Trang Giải thích bài học, Hướng nghiệp và "Hỏi nhanh AI" chỉ che theo dạng chuẩn và dãy 5–10 chữ số.

@@ -21,7 +21,7 @@ Quy trình: 1 Yêu cầu → 2 Kiến trúc → 3 CSDL → 4 UI/UX → 5 Dựng 
 | 4. UI/UX | Bản đồ màn hình, trạng thái trống/lỗi, khổ hẹp | `docs/ux/SCREEN_MAP.md` (bản nháp), `ui_reference/`, test AppTest các trang | Đã chạy (chụp màn hình sáng/tối/375 px ngày 08/12/2026) | `SCREEN_MAP.md` chưa có phần phản hồi sau bài làm; chưa thử trên điện thoại thật | Kỹ thuật |
 | 5. Dựng dự án | Git, cấu trúc, README, `.gitignore`, `.env.example`, lint | `README.md`, `pyproject.toml`, `Dockerfile`, `.github/workflows/lint-test.yml`, `tools/secret_scan.py` | Test đạt: ruff format sạch, 438 cảnh báo (bằng baseline), F821/E9 = 0, quét bí mật 0 phát hiện | Đã sửa 08/12/2026: môi trường dev riêng `.venv` trong repo (cách `CHAY.bat` tạo) cài đúng `requirements.lock.txt`: Streamlit 1.54.0, torch 2.10.0+cpu, `pip check` sạch, chỉ thừa `colorama`, `setuptools`. Còn: lock vẫn ghim Pillow 12.3.0 (chưa vá, chờ chủ dự án quyết nâng Streamlit) | Kỹ thuật |
 | 6. Tính năng | Tính năng MVP theo tiêu chí | `dss/` (24 trang, 85 module dịch vụ); phản hồi sau bài làm (`dss/services/assessment_feedback.py`, commit `2477180`) | Test đạt | AC-SV-08 (quy tắc "G1 < 10" trên màn cảnh báo), AC-GV-03, AC-GV-06 chưa có biên bản | Kỹ thuật, chủ dự án thử |
-| 7. Bảo mật | Checklist, rủi ro còn lại, pháp lý dữ liệu cá nhân | `docs/security/SECURITY_CHECKLIST.md`, `docs/legal/PRIVACY_NOTICE_DRAFT.md` | Một phần | Mã SV dạng ngắn (vd. `SV001`) không bị che trước khi gửi AI (mục 3); Pillow 12.3.0; luật sư chưa duyệt | Kỹ thuật, luật sư |
+| 7. Bảo mật | Checklist, rủi ro còn lại, pháp lý dữ liệu cá nhân | `docs/security/SECURITY_CHECKLIST.md`, `docs/legal/PRIVACY_NOTICE_DRAFT.md` | Một phần | Đã sửa 08/12/2026: mã SV dạng ngắn (vd. `SV001`, `sv001`, `SV-012`, `MSSV: 4821`) và mã có trong dữ liệu đang nạp được che trước khi gửi AI, ở câu hỏi, lịch sử chat, bối cảnh và tài liệu RAG (`privacy_service.mask_student_ids`; `tests/test_privacy_short_student_id.py`). Còn: Pillow 12.3.0; luật sư chưa duyệt | Kỹ thuật, luật sư |
 | 8. Kiểm thử | Unit, tích hợp, E2E, phân quyền, hiệu năng, sao lưu/khôi phục | `tests/` (222 tệp `test_*.py`), `evals/`, `docs/testing/STEP8_SYSTEM_TEST_REPORT.md` | Test đạt một phần (mục 3) | Eval báo FAIL một chỉ số công bằng: đã tìm ra nguyên nhân (baseline cũ, mục 3), chờ chủ dự án quyết cập nhật baseline. Đã sửa 08/12/2026: nhóm test PostgreSQL đã chạy (mục 3). Còn: `test_concurrency_capacity` dao động quanh ngưỡng p95 500 ms; AC-ML-08, AC-ML-11 | Kỹ thuật |
 | 9. Triển khai | Hosting, HTTPS, biến môi trường, DB production, backup, giám sát, rollback | `deploy/production/`, `deploy/cloud/`, `deploy/standalone/`, `docs/operations/` | Đã viết | Chưa có máy chủ và tên miền thật; AC-BM-11, AC-BM-12 | Chủ dự án |
 | 10. Bảo trì | Job định kỳ, giám sát, quy trình phát hành | `ops/pipeline.py`, `monitoring/`, `docs/operations/RELEASE_PROCESS.md` | Đã chạy (4 job chạy thử trên thư mục dữ liệu tạm) | Chưa nối Prometheus/cảnh báo thật; AC-ML-12 (dữ liệu sinh viên thật) | Kỹ thuật, nhà trường |
@@ -45,7 +45,7 @@ chỉ ghi điều đã chạy hoặc đã mở xem.
 | AC-ML-08 RAG embedding tiếng Việt có số đo và ngưỡng | 8 | Có số đo đầu tiên: `all-MiniLM-L6-v2` recall@5 0,913, MRR 0,862 (BM25: 0,957 / 0,957). Chưa có ngưỡng; mô hình đa ngôn ngữ chưa nạp được (máy ngoại tuyến) |
 | AC-ML-11 tập an toàn do bên thứ ba viết | 8 | Chưa có |
 | AC-ML-12 kiểm định trên sinh viên thật | 10 | Chưa có |
-| AC-ML-14 nhãn "do AI tạo" + dữ liệu gửi đi đã bút danh hoá | 7 | Một phần: nhãn ở `dss/tabs/home.py:558`; các test khử PII đạt. Chưa bắt gói gửi tới nhà cung cấp; mã SV dạng ngắn chưa bị che |
+| AC-ML-14 nhãn "do AI tạo" + dữ liệu gửi đi đã bút danh hoá | 7 | Một phần: nhãn ở `dss/tabs/home.py:558`; các test khử PII đạt. Đã sửa 08/12/2026: mã SV dạng ngắn bị che; test đầu-cuối bắt prompt gửi tới cổng gọi AI giả (chat Tư vấn AI, Giải thích bài học) và kiểm không còn mã SV |
 
 ## 3. Kết quả chạy ngày 08/12/2026
 
@@ -69,7 +69,8 @@ Chưa chạy được trong lần này (lý do: cần máy chủ triển khai): 
 
 ## 4. Việc tiếp theo theo thứ tự
 
-1. Che mã SV dạng ngắn trước khi gửi AI (`dss/services/privacy_service.py`), viết test đỏ trước.
+1. Đã sửa 08/12/2026: che mã SV dạng ngắn trước khi gửi AI (`dss/services/privacy_service.py`,
+   `dss/services/prompt_security.py`); test viết trước, chạy đỏ rồi mới sửa.
 2. Eval: nguyên nhân đã rõ (baseline đo trước bản sửa cột `paid`, mục 3). Chủ dự án quyết: đo lại baseline bằng
    `python evals/run_evals.py --update-baseline`, và/hoặc nới dung sai riêng cho chỉ số chênh lệch theo nhóm (độ lệch
    chuẩn đo được 0,06) hay tăng số lần chia (5 → 20) để số đo ổn định hơn.

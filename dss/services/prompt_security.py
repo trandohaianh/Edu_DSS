@@ -99,6 +99,7 @@ def build_secure_rag_prompt(
     student_context: str,
     retrieved_chunks: List[Dict[str, Any]],
     user_query: str,
+    known_student_ids: Optional[Any] = None,
 ) -> str:
     """Xây dựng prompt an toàn tuyệt đối với ranh giới XML rõ ràng.
 
@@ -107,11 +108,20 @@ def build_secure_rag_prompt(
     2. <student_context>: Bối cảnh học tập của sinh viên (đã khử PII).
     3. <untrusted_retrieved_evidence>: Tài liệu tham khảo RAG (đã được làm sạch).
     4. <user_query>: Yêu cầu cụ thể từ người dùng.
+
+    Che mã số sinh viên ở bối cảnh, tài liệu RAG và câu hỏi (08/12/2026, Q2): tài liệu tải lên (danh sách
+    nhóm, ví dụ trong bài giảng) có thể nhắc "SV001"; `known_student_ids` là mã SV trong dữ liệu đang nạp.
+    Không che số trần ở đây để giữ số hiệu văn bản quy chế; câu hỏi đã qua bộ khử PII đầy đủ ở nơi gọi.
     """
+    from dss.services.privacy_service import mask_student_ids
+
+    def _mask(text: Any) -> str:
+        return mask_student_ids(str(text or ""), known_student_ids, include_bare_digits=False)
+
     sanitized_chunks = []
     for i, c in enumerate(retrieved_chunks):
-        c_title = sanitize_untrusted_text(c.get("title", f"Tài liệu #{i + 1}"), max_chars=200)
-        c_content = sanitize_untrusted_text(c.get("content", ""), max_chars=1000)
+        c_title = sanitize_untrusted_text(_mask(c.get("title", f"Tài liệu #{i + 1}")), max_chars=200)
+        c_content = sanitize_untrusted_text(_mask(c.get("content", "")), max_chars=1000)
         c_id = c.get("id") or c.get("chunk_id") or f"doc_{i + 1}"
         c_source = c.get("source", "lms_knowledge")
         c_score = c.get("relevance_score", 0.0)
@@ -128,7 +138,8 @@ def build_secure_rag_prompt(
         if sanitized_chunks
         else "<no_evidence>KHÔNG CÓ TÀI LIỆU NÀO ĐẠT ĐỘ TIN CẬY</no_evidence>"
     )
-    clean_query = sanitize_untrusted_text(user_query, max_chars=1000)
+    clean_query = sanitize_untrusted_text(_mask(user_query), max_chars=1000)
+    student_context = _mask(student_context)
 
     prompt = f"""<system_instructions>
 {system_instructions.strip()}
